@@ -33,6 +33,16 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Passed the raw `net.Conn` (which implements `io.ReadCloser`) directly into `getLinesChannel` to stream network data line-by-line.
   - Ensured network errors/disconnects are handled gracefully without crashing the infinite server loop.
 
+### 5. UDP Packet Sender (Exploring Connectionless Protocols)
+- **Goal:** Build a UDP client to fully understand the difference between UDP and TCP.
+- **Key Learning:**
+  - Resolved UDP addresses using `net.ResolveUDPAddr`.
+  - Used `net.DialUDP` to prepare a connectionless socket.
+  - Integrated `bufio.Reader` to capture keyboard inputs from `os.Stdin`.
+  - Sent messages as discrete UDP packets using `conn.Write`.
+  - Observed the core characteristic of UDP: **it is fire-and-forget**. We can send packets successfully even if no listener/receiver is online, with zero
+connection handshake or errors.
+
 ---
 
 ## 🛠️ Essential Commands Reference
@@ -77,10 +87,10 @@ graph TD
   returns a  net.Conn  object representing this live network pipe.
 ### 3. Decoupled Asynchronous Processing ( getLinesChannel ):
   Since  net.Conn  implements the  io.ReadCloser  interface, we can pass it directly to our channel function.
-      - getLinesChannel  spins up a Goroutine ( go func() ). This runs in the background concurrently, freeing the rest of the server to continue.
-      - The goroutine reads up to 8 bytes at a time, reconstructs the lines by splitting on  \n , and sends any finished line down the channel ( ch <- line ).
-      - When the client disconnects,  f.Read  returns a read error or  io.EOF . The loop breaks, running our deferred cleanups:  f.Close()  (closes the TCP network
-      pipe) and  close(ch)  (notifies the consumer that no more lines are coming).
+- getLinesChannel  spins up a Goroutine ( go func() ). This runs in the background concurrently, freeing the rest of the server to continue.
+- The goroutine reads up to 8 bytes at a time, reconstructs the lines by splitting on  \n , and sends any finished line down the channel ( ch <- line ).
+- When the client disconnects,  f.Read  returns a read error or  io.EOF . The loop breaks, running our deferred cleanups:  f.Close()  (closes the TCP network
+   pipe) and  close(ch)  (notifies the consumer that no more lines are coming).
 ### 4. Consuming the Stream in  main :
   While the goroutine is reading the socket in the background, the main thread runs  for lines := range linesCh . This loop blocks and waits for lines to come out of
   the channel, printing each one immediately using  fmt.Println(lines) . Once the channel is closed, the loop exits, we print  "connection closed" , and the server
@@ -111,3 +121,15 @@ graph TD
       - It writes the piped message into the TCP connection.
       -  -w 1  tells netcat to wait at most 1 second for a response before timing out and closing the connection.
       - Closing the connection triggers the EOF on the server side, ending the line-reading goroutine.
+### Listening to UDP Packets (Server Sim)
+```bash
+nc -u -l 42069
+```
+  * **What it does:** Starts netcat in UDP mode (`-u`) and listens (`-l`) on port `42069` for incoming UDP packets, logging them to the console as they arrive. Add
+  `-k` (`nc -u -l -k 42069`) on some systems to keep netcat listening even after receiving the first packet.
+
+### Running the UDP Client
+```bash
+go run ./cmd/udpsender
+```
+  * **What it does:** Runs the UDP sender client, prompting you with a `>` to input messages that are instantly sent over UDP.
