@@ -5,20 +5,32 @@ import (
 	"io"
 	"os"
 	"strings"
+	"net"
 )
 
 func main() {
-	//	fmt.Println("I hope I get the job!")
-	f, err := os.Open("messages.txt")
-	if err != nil {
-		fmt.Println("Error reading file:", err)
-		return
-	}
+	listner, err := net.Listen("tcp", ":42069")
+    if err != nil {
+        fmt.Printf("Connection error: %s\n", err)
+		os.Exit(1)
+    }
 
-	linesCh := getLinesChannel(f)
+	defer listner.Close()
 
-	for lines := range linesCh {
-		fmt.Printf("read: %s\n", lines)
+	for {
+		conn, err := listner.Accept()
+		if err != nil {
+			fmt.Printf("Connection error: %s\n", err)
+			continue
+		}
+
+		fmt.Println("connection accepted")
+		linesCh := getLinesChannel(conn)
+		for lines := range linesCh {
+			fmt.Println(lines)
+		}
+
+		fmt.Println("connection closed")
 	}
 
 }
@@ -41,7 +53,7 @@ func getLinesChannel(f io.ReadCloser) <-chan string {
 
 				for i := 0; i < len(parts)-1; i++ {
 					line := currLine + parts[i]
-					fmt.Printf("read: %s\n", line)
+					ch <- line
 					currLine = ""
 				}
 
@@ -49,11 +61,7 @@ func getLinesChannel(f io.ReadCloser) <-chan string {
 			}
 
 			if err != nil {
-				if err == io.EOF {
-					break
-				}
-				fmt.Printf("Errorreading the file: %v\n", err)
-				os.Exit(1)
+				break
 			}
 		}
 

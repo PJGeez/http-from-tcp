@@ -1,0 +1,113 @@
+# HTTP Server from TCP - Progress Log
+
+This progress log tracks the learning steps, milestones, and architectural decisions made while building an HTTP/1.1 server from a raw TCP socket in Go.
+
+---
+
+## 🚀 Milestones & Completed Steps
+
+### 1. File Chunking & Reading (Base Implementation)
+- **Goal:** Read contents of a local file (`messages.txt`) exactly 8 bytes at a time and print it out.
+- **Key Learning:** Learned how to work with fixed-size byte buffers (`make([]byte, 8)`) and handle the `io.EOF` error to stop reading when the file ends.
+
+### 2. Chunk-to-Line Buffering (Decoupling Presentation from Parsing)
+- **Goal:** Continue reading the file 8 bytes at a time, but reconstruct and print the output **line-by-line** rather than in raw 8-byte chunks.
+- **Key Learning:** Implemented a stateful line-buffering algorithm:
+  - Aggregated input chunks into a persistent `currentLine` buffer.
+  - Split incoming bytes on `\n` to process whole lines immediately while saving any incomplete remainder for the next iteration.
+  - Handled the end-of-file trailing string.
+
+### 3. Asynchronous Streaming with Channels & Goroutines
+- **Goal:** Decouple the reading source from the consumer by running the reading loop concurrently.
+- **Key Learning:**
+  - Wrote `getLinesChannel(f io.ReadCloser) <-chan string`.
+  - Used a Go goroutine (`go func()`) to process the stream asynchronously in the background.
+  - Used Go channels (`chan string`) to stream finished lines to the main execution flow.
+  - Managed resource lifecycle by deferring file closure (`f.Close()`) and channel closure (`close(ch)`) inside the goroutine.
+
+### 4. Raw TCP Server Setup
+- **Goal:** Move from reading static files to listening for real-time network traffic.
+- **Key Learning:**
+  - Initialized a TCP listener using Go's standard library `net.Listen("tcp", ":42069")`.
+  - Created an infinite loop using `listner.Accept()` to block and wait for incoming client connections.
+  - Passed the raw `net.Conn` (which implements `io.ReadCloser`) directly into `getLinesChannel` to stream network data line-by-line.
+  - Ensured network errors/disconnects are handled gracefully without crashing the infinite server loop.
+
+---
+
+## 🛠️ Essential Commands Reference
+
+### Running the Server with Output Duplication
+```bash
+go run main.go | tee /tmp/tcp.txt
+```
+* **What it does:** Starts the Go server and pipes stdout to `tee`. The `tee` command duplicates the output: it prints everything live to the console while simultaneously writing/saving it into `/tmp/tcp.txt` for tests to inspect.
+
+### Simulating a Client Request (Testing)
+```bash
+printf "Do you have what it takes to be an engineer at TheStartup™?\r\n" | nc -w 1 127.0.0.1 42069
+```
+* **What it does:** Generates a string with a CRLF line ending (`\r\n`) and pipes it into netcat (`nc`). `nc` opens a TCP socket to the server on `127.0.0.1:42069`, sends the message, waits up to 1 second (`-w 1`), and closes the connection.
+---
+---
+```mermaid
+graph TD
+        A[Start Server: net.Listen] --> B[Wait for connection: listner.Accept]
+        B -->|Client Connects| C[Accept Connection: net.Conn]
+        C --> D[Start Goroutine: getLinesChannel]
+        D --> E[Read 8-byte chunk from TCP socket]
+        E --> F{Any data?}
+        F -->|Yes| G[Split by \n and send complete lines to ch]
+        G --> H{Connection closed or Error?}
+        F -->|No| H
+        H -->|No| E
+        H -->|Yes| I[Close Connection & Channel]
+        C --> J[Main loop: Read lines from ch]
+        J -->|For each line| K[fmt.Println]
+        I -->|Channel Closed| L[Print connection closed]
+        L --> B
+```
+---
+---
+### 1. Setting up the Listener ( net.Listen ):
+  We start the server by binding it to port  :42069  using  net.Listen("tcp", ":42069") . This tells the operating system to route any incoming TCP traffic on that
+  port directly to our program. We  defer listner.Close()  to release this port when the server shuts down.
+### 2. The Infinite Accept Loop ( listner.Accept ):
+  In  main() , we start a  for  loop that never ends. Inside,  listner.Accept()  blocks (pauses execution) until a client tries to connect. When someone connects, it
+  returns a  net.Conn  object representing this live network pipe.
+### 3. Decoupled Asynchronous Processing ( getLinesChannel ):
+  Since  net.Conn  implements the  io.ReadCloser  interface, we can pass it directly to our channel function.
+      - getLinesChannel  spins up a Goroutine ( go func() ). This runs in the background concurrently, freeing the rest of the server to continue.
+      - The goroutine reads up to 8 bytes at a time, reconstructs the lines by splitting on  \n , and sends any finished line down the channel ( ch <- line ).
+      - When the client disconnects,  f.Read  returns a read error or  io.EOF . The loop breaks, running our deferred cleanups:  f.Close()  (closes the TCP network
+      pipe) and  close(ch)  (notifies the consumer that no more lines are coming).
+### 4. Consuming the Stream in  main :
+  While the goroutine is reading the socket in the background, the main thread runs  for lines := range linesCh . This loop blocks and waits for lines to come out of
+  the channel, printing each one immediately using  fmt.Println(lines) . Once the channel is closed, the loop exits, we print  "connection closed" , and the server
+  loops back to wait for the next connection.
+---
+### 💻 How the Commands Work
+
+#### 1. Piping and Duplicating output:
+
+  go run main.go | tee /tmp/tcp.txt
+
+  -  go run main.go : Compiles and runs your TCP server.
+  -  |  (Pipe): Takes the standard output ( stdout ) of the Go server and redirects it as the input to the next command ( tee ).
+  -  tee /tmp/tcp.txt : The  tee  command acts like a T-splitter in plumbing:
+      1. It prints the incoming data directly to your terminal screen (so you can see it live).
+      2. It writes/saves that exact same data into  /tmp/tcp.txt  (which is where the test suite checks for output).
+
+
+#### 2. Sending a Client Message:
+
+  printf "Do you have what it takes to be an engineer at TheStartup™?\r\n" | nc -w 1 127.0.0.1 42069
+
+  -  printf "...\r\n" : Prints the message with a Carriage Return and Line Feed ( \r\n ), which is the standard line-ending format for internet protocols (including
+  HTTP).
+  -  |  (Pipe): Sends that text directly to netcat ( nc ).
+  -  nc -w 1 127.0.0.1 42069 : Netcat ( nc ) is a networking utility:
+      - It opens a TCP connection to the IP address  127.0.0.1  (localhost) on port  42069 .
+      - It writes the piped message into the TCP connection.
+      -  -w 1  tells netcat to wait at most 1 second for a response before timing out and closing the connection.
+      - Closing the connection triggers the EOF on the server side, ending the line-reading goroutine.
