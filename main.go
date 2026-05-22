@@ -2,12 +2,13 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"io"
+	"os"
+	"strings"
 )
 
-func main(){
-//	fmt.Println("I hope I get the job!")
+func main() {
+	//	fmt.Println("I hope I get the job!")
 	f, err := os.Open("messages.txt")
 	if err != nil {
 		fmt.Println("Error reading file:", err)
@@ -16,12 +17,21 @@ func main(){
 	defer f.Close()
 
 	buf := make([]byte, 8)
+	currLine := ""
 
 	for {
 		n, err := f.Read(buf)
 
-		if n>0 {
-			fmt.Printf("read: %s\n", buf[:n])
+		if n > 0 {
+			parts := strings.Split(string(buf[:n]), "\n")
+
+			for i := 0; i < len(parts)-1; i++ {
+				line := currLine + parts[i]
+				fmt.Printf("read: %s\n", line)
+				currLine = ""
+			}
+
+			currLine += parts[len(parts)-1]
 		}
 
 		if err != nil {
