@@ -40,8 +40,17 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Used `net.DialUDP` to prepare a connectionless socket.
   - Integrated `bufio.Reader` to capture keyboard inputs from `os.Stdin`.
   - Sent messages as discrete UDP packets using `conn.Write`.
-  - Observed the core characteristic of UDP: **it is fire-and-forget**. We can send packets successfully even if no listener/receiver is online, with zero
-connection handshake or errors.
+  - Observed the core characteristic of UDP: **it is fire-and-forget**. We can send packets successfully even if no listener/receiver is online, with zero connection handshake or errors.
+
+### 6. HTTP Request Line Parser
+- **Goal:** Implement parsing and validation for the HTTP/1.1 request-line.
+- **Key Learning:**
+  - Designed the `Request` and `RequestLine` structs to hold HTTP request metadata.
+  - Implemented `RequestFromReader` to slurp inputs from an `io.Reader` and parse the request-line.
+  - Split the request line by spaces (expecting exactly 3 parts: Method, Request Target, HTTP Version).
+  - Validated that the HTTP Method consists only of uppercase alphabetic characters.
+  - Validated that the protocol version is exactly `HTTP/1.1`.
+  - Added unit tests matching various positive and negative scenarios (invalid version, out-of-order fields, incorrect part count).
 
 ---
 
