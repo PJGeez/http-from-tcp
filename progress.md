@@ -52,6 +52,15 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Validated that the protocol version is exactly `HTTP/1.1`.
   - Added unit tests matching various positive and negative scenarios (invalid version, out-of-order fields, incorrect part count).
 
+### 7. Stateful Incremental HTTP Parser & Chunk Testing
+- **Goal:** Update the parser to read and parse data incrementally, supporting arbitrary stream chunk sizes (down to 1 byte at a time) and handling buffered states.
+- **Key Learning:**
+  - Extended the `Request` struct with a state machine tracking `stateInitialized` and `stateDone` states.
+  - Implemented `parse(data []byte) (int, error)` to handle state transitions and return consumed bytes.
+  - Refactored `parseRequestLine` to search for `\r\n` and return consumed bytes, yielding `0, nil` when more data is needed.
+  - Rewrote `RequestFromReader` to read incrementally into a dynamically growing circular-like buffer, processing and shifting parsed bytes in-place.
+  - Created a `chunkReader` test utility to simulate stream packets of varying sizes (from 1 byte to the full request length) and verify parser reliability.
+
 ---
 
 ## 🛠️ Essential Commands Reference
