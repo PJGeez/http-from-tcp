@@ -2,18 +2,17 @@ package main
 
 import (
 	"fmt"
-	"io"
-	"os"
-	"strings"
+	"httpfromtcp/internal/request"
 	"net"
+	"os"
 )
 
 func main() {
 	listner, err := net.Listen("tcp", ":42069")
-    if err != nil {
-        fmt.Printf("Connection error: %s\n", err)
+	if err != nil {
+		fmt.Printf("Connection error: %s\n", err)
 		os.Exit(1)
-    }
+	}
 
 	defer listner.Close()
 
@@ -25,49 +24,22 @@ func main() {
 		}
 
 		fmt.Println("connection accepted")
-		linesCh := getLinesChannel(conn)
-		for lines := range linesCh {
-			fmt.Println(lines)
+
+		req, err := request.RequestFromReader(conn)
+		if err != nil {
+			fmt.Printf("Error parsing request: %v\n", err)
+			conn.Close()
+			continue
 		}
 
+		fmt.Printf("Request line:\n- Method: %s\n- Target: %s\n- Version: %s\n",
+			req.RequestLine.Method,
+			req.RequestLine.RequestTarget,
+			req.RequestLine.HttpVersion,
+		)
+
+		conn.Close()
 		fmt.Println("connection closed")
 	}
 
-}
-
-func getLinesChannel(f io.ReadCloser) <-chan string {
-	ch := make(chan string)
-
-	go func() {
-		defer f.Close()
-		defer close(ch)
-
-		buf := make([]byte, 8)
-		currLine := ""
-
-		for {
-			n, err := f.Read(buf)
-
-			if n > 0 {
-				parts := strings.Split(string(buf[:n]), "\n")
-
-				for i := 0; i < len(parts)-1; i++ {
-					line := currLine + parts[i]
-					ch <- line
-					currLine = ""
-				}
-
-				currLine += parts[len(parts)-1]
-			}
-
-			if err != nil {
-				break
-			}
-		}
-
-		if currLine != "" {
-			ch <- currLine
-		}
-	}()
-	return ch
 }

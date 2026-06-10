@@ -61,6 +61,13 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Rewrote `RequestFromReader` to read incrementally into a dynamically growing circular-like buffer, processing and shifting parsed bytes in-place.
   - Created a `chunkReader` test utility to simulate stream packets of varying sizes (from 1 byte to the full request length) and verify parser reliability.
 
+### 8. Integration: HTTP Request Line Listener
+- **Goal:** Connect the TCP listener to the stateful parser and print parsed request lines to stdout.
+- **Key Learning:**
+  - Integrated the stateful parser `RequestFromReader` inside the TCP listener's connection-handling loop.
+  - Formatted and printed parsed HTTP Request Line data (Method, RequestTarget, HTTP Version) on successful parsing.
+  - Cleaned up the codebase by removing the temporary string-splitting logic (`getLinesChannel`) and correctly closing the TCP socket descriptors.
+
 ---
 
 ## 🛠️ Essential Commands Reference

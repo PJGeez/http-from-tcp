@@ -25,6 +25,7 @@ const (
 
 // Small buffer size to test parser boundaries and ensure buffer-growing logic works
 const bufferSize = 8
+const crlf = "\r\n"
 
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
@@ -64,7 +65,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 
 		if err != nil {
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				// Gracefully handle EOF by marking state as done
 				r.state = stateDone
 				break
@@ -105,7 +106,7 @@ func (r *Request) parse(data []byte) (int, error) {
 
 func parseRequestLine(line string) (*RequestLine, int, error) {
 	// Look for the end of the line signaled by Carriage Return Line Feed (\r\n)
-	idx := strings.Index(line, "\r\n")
+	idx := strings.Index(line, crlf)
 	if idx == -1 {
 		return nil, 0, nil // CRLF not found; request line is incomplete
 	}
