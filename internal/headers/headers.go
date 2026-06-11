@@ -14,6 +14,7 @@ func NewHeaders() Headers {
 	return make(Headers)
 }
 
+
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	idx := bytes.Index(data, []byte(crlf))
 
@@ -35,17 +36,36 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	key := line[:colonIdx]
 	value := line[colonIdx+1:]
 
-	if strings.TrimSpace(key) != key || strings.ContainsAny(key, " \t") {
-		return 0, false, errors.New("invalid header key: no spaces or tabs allowed in the key")
-	}
+	// if strings.TrimSpace(key) != key || strings.ContainsAny(key, " \t") {
+	// 	return 0, false, errors.New("invalid header key: no spaces or tabs allowed in the key")
+	// }
 
 	if key == "" {
 		return 0, false, errors.New("invalid header key: key cannot be empty")
 	}
 
+	for i := 0; i < len(key); i++ {
+		if !isValidTokenChar(key[i]) {
+			return 0, false, errors.New("invalid character in header key")
+		}
+	}
+
 	trimmedValue := strings.TrimSpace(value)
 
-	h[key] = trimmedValue
+	//h[key] = trimmedValue
+	h[strings.ToLower(key)] = trimmedValue
 
 	return idx + 2, false, nil
+}
+
+
+func isValidTokenChar(ch byte) bool {
+	if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') {
+		return true
+	}
+	switch ch {
+	case '!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~':
+		return true
+	}
+	return false
 }

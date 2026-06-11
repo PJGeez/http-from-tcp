@@ -13,7 +13,7 @@ func TestValidSingleHeader(t *testing.T) {
 	n, done, err := headers.Parse(data)
 	require.NoError(t, err)
 	require.NotNil(t, headers)
-	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "localhost:42069", headers["host"])
 	assert.Equal(t, 23, n)
 	assert.False(t, done)
 }
@@ -25,7 +25,7 @@ func TestValidSingleHeaderWithExtraWhitespace(t *testing.T) {
 	n, done, err := headers.Parse(data)
 	require.NoError(t, err)
 	require.NotNil(t, headers)
-	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "localhost:42069", headers["host"])
 	assert.Equal(t, 28, n)
 	assert.False(t, done)
 }
@@ -38,13 +38,13 @@ func TestValid2HeadersWithExistingHeaders(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 23, n)
 	assert.False(t, done)
-	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "localhost:42069", headers["host"])
 	data2 := []byte("Accept: */*\r\n\r\n")
 	n, done, err = headers.Parse(data2)
 	require.NoError(t, err)
 	assert.Equal(t, 13, n)
 	assert.False(t, done)
-	assert.Equal(t, "*/*", headers["Accept"])
+	assert.Equal(t, "*/*", headers["accept"])
 }
 
 
@@ -61,6 +61,16 @@ func TestValidDone(t *testing.T) {
 func TestInvalidSpacingHeader(t *testing.T) {
 	headers := NewHeaders()
 	data := []byte("       Host: localhost:42069\r\n\r\n")
+	n, done, err := headers.Parse(data)
+	require.Error(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+}
+
+
+func TestInvalidCharacterInHeaderKey(t *testing.T) {
+	headers := NewHeaders()
+	data := []byte("H©st: localhost:42069\r\n\r\n")
 	n, done, err := headers.Parse(data)
 	require.Error(t, err)
 	assert.Equal(t, 0, n)
