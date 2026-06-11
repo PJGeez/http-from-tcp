@@ -4,7 +4,7 @@ This progress log tracks the learning steps, milestones, and architectural decis
 
 ---
 
-## 🚀 Milestones & Completed Steps
+## Milestones & Completed Steps
 
 ### 1. File Chunking & Reading (Base Implementation)
 - **Goal:** Read contents of a local file (`messages.txt`) exactly 8 bytes at a time and print it out.
@@ -68,9 +68,17 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Formatted and printed parsed HTTP Request Line data (Method, RequestTarget, HTTP Version) on successful parsing.
   - Cleaned up the codebase by removing the temporary string-splitting logic (`getLinesChannel`) and correctly closing the TCP socket descriptors.
 
+### 9. HTTP Headers Parser
+- **Goal:** Implement parsing and validation rules for HTTP headers.
+- **Key Learning:**
+  - Defined a custom type `Headers map[string]string` for reusable headers lookup.
+  - Built `Parse(data []byte)` to stream headers line-by-line using CRLF (`\r\n`) delimiters.
+  - Enforced RFC 7230 formatting (no spaces in header keys, no spacing between keys and the colon separator, leading trailing value trim).
+  - Added tests to verify correct parsing boundaries, spacing validation, and header termination handling.
+
 ---
 
-## 🛠️ Essential Commands Reference
+## Essential Commands Reference
 
 ### Running the Server with Output Duplication
 ```bash
@@ -121,7 +129,7 @@ graph TD
   the channel, printing each one immediately using  fmt.Println(lines) . Once the channel is closed, the loop exits, we print  "connection closed" , and the server
   loops back to wait for the next connection.
 ---
-### 💻 How the Commands Work
+### How the Commands Work
 
 #### 1. Piping and Duplicating output:
 
