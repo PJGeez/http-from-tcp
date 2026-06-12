@@ -5,6 +5,7 @@ import (
 	"httpfromtcp/internal/request"
 	"net"
 	"os"
+	"sort"
 )
 
 func main() {
@@ -37,6 +38,19 @@ func main() {
 			req.RequestLine.RequestTarget,
 			req.RequestLine.HttpVersion,
 		)
+
+		fmt.Println("Headers:")
+		var keys []string
+
+		for k:=range req.Headers {
+			keys = append(keys, k)
+		}
+
+		sort.Strings(keys)
+
+		for _, k := range keys {
+			fmt.Printf("- %s: %s\n", k, req.Headers[k])
+		}
 
 		conn.Close()
 		fmt.Println("connection closed")

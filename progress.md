@@ -76,6 +76,16 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Enforced RFC 7230 formatting (no spaces in header keys, no spacing between keys and the colon separator, leading trailing value trim).
   - Added tests to verify correct parsing boundaries, spacing validation, and header termination handling.
 
+### 10. Request Parser & Headers Integration
+- **Goal:** Integrate the `headers` package into the stateful request parser and application server.
+- **Key Learning:**
+  - Extended the parser's states to include `requestStateParsingHeaders`.
+  - Refactored `parse` into a loop executing `parseSingle` so that multiple header fields from a single buffer chunk can be parsed in-place.
+  - Linked the parsed `Headers` map to the `Request` struct and lowercased keys automatically.
+  - Handled client premature close scenarios (`io.EOF` checks when parser is not fully finished).
+  - Wrote comprehensive unit tests verifying standard headers, duplicate header aggregation, casing, and premature header termination.
+  - Updated the TCP listener server to print formatted HTTP Request Line and sorted Headers on successful client request.
+
 ---
 
 ## Essential Commands Reference
