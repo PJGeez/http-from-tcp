@@ -1,14 +1,16 @@
 package request
 
 import (
-	"io"
 	"errors"
+	"httpfromtcp/internal/headers"
+	"io"
 	"strings"
 )
 
 type Request struct {
 	RequestLine RequestLine
-	state       int // Tracks the current stage of parsing (e.g., initialized, headers, done)
+	Headers     headers.Headers
+	state       int // Tracks the current stage of parsing
 }
 
 type RequestLine struct {
@@ -17,27 +19,28 @@ type RequestLine struct {
 	Method        string
 }
 
-//Parser states
+// Parser states
 const (
-	stateInitialized = iota  // Waiting to parse the first line (RequestLine)
-	stateDone				 // Fully parsed the request line
+	requestStateInitialized    = iota
+	requestStateParsingHeaders // Waiting to parse the first line (RequestLine)
+	requestStateDone           // Fully parsed the request line
 )
 
 // Small buffer size to test parser boundaries and ensure buffer-growing logic works
 const bufferSize = 8
 const crlf = "\r\n"
 
-
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	// Start with a small buffer. This tests that our parser can handle chunks
-    // split across arbitrary boundaries
+	// split across arbitrary boundaries
 	buf := make([]byte, bufferSize)
 	readToIndex := 0 // Tracks how many bytes are currently in the buffer
 	r := &Request{
-		state: stateInitialized,
+		state:   requestStateInitialized,
+		Headers: headers.NewHeaders(),
 	}
 
-	for r.state != stateDone {
+	for r.state != requestStateDone {
 		// Grow the buffer dynamically if it is full to make room for more data
 		if readToIndex == len(buf) {
 			newBuf := make([]byte, len(buf)*2)
@@ -57,7 +60,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			}
 
 			// If the parser successfully consumed any data, slide the remaining
-            // unparsed bytes to the front of the buffer (compaction) to free space.
+			// unparsed bytes to the front of the buffer (compaction) to free space.
 			if consumed > 0 {
 				copy(buf, buf[consumed:readToIndex])
 				readToIndex -= consumed
@@ -67,7 +70,9 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				// Gracefully handle EOF by marking state as done
-				r.state = stateDone
+				if r.state != requestStateDone {
+					return nil, errors.New("missing the end of headers")
+				}
 				break
 			}
 			return nil, err
@@ -77,11 +82,26 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	return r, nil
 }
 
-
-
 func (r *Request) parse(data []byte) (int, error) {
+	totalBytesParsed := 0
+	for r.state != requestStateDone {
+		n, err := r.parseSingle(data[totalBytesParsed:])
+		if err != nil {
+			return 0, err
+		}
+
+		if n == 0 {
+			break
+		}
+
+		totalBytesParsed += n
+	}
+	return totalBytesParsed, nil
+}
+
+func (r *Request) parseSingle(data []byte) (int, error) {
 	switch r.state {
-	case stateInitialized:
+	case requestStateInitialized:
 		// Attempt to parse the HTTP request line
 		reqLine, consumed, err := parseRequestLine(string(data))
 		if err != nil {
@@ -91,10 +111,26 @@ func (r *Request) parse(data []byte) (int, error) {
 			return 0, nil // Needs more data to find a complete CRLF (\r\n)
 		}
 		r.RequestLine = *reqLine
-		r.state = stateDone
+		r.state = requestStateParsingHeaders
 		return consumed, nil
 
-	case stateDone:
+	case requestStateParsingHeaders:
+		consumed, done, err := r.Headers.Parse(data)
+		if err != nil {
+			return 0, err
+		}
+
+		if consumed == 0 {
+			return 0, nil
+		}
+
+		if done {
+			r.state = requestStateDone
+		}
+
+		return consumed, nil
+
+	case requestStateDone:
 		// Safety check: Parser should not receive data if it thinks it's finished
 		return 0, errors.New("error: trying to read data in a done state")
 
@@ -102,7 +138,6 @@ func (r *Request) parse(data []byte) (int, error) {
 		return 0, errors.New("error: unknown state")
 	}
 }
-
 
 func parseRequestLine(line string) (*RequestLine, int, error) {
 	// Look for the end of the line signaled by Carriage Return Line Feed (\r\n)
