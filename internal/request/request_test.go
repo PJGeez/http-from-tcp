@@ -113,3 +113,87 @@ func TestInvalidVersionInRequestLine(t *testing.T) {
 		require.Error(t, err, "chunkSize = %d", chunkSize)
 	}
 }
+
+
+func TestStandardHeaders(t *testing.T) {
+    data := "GET / HTTP/1.1\r\nHost: localhost:42069\r\nUser-Agent: curl/7.81.0\r\nAccept: */*\r\n\r\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        r, err := RequestFromReader(reader)
+        require.NoError(t, err, "chunkSize = %d", chunkSize)
+        require.NotNil(t, r, "chunkSize = %d", chunkSize)
+        assert.Equal(t, "localhost:42069", r.Headers["host"], "chunkSize = %d", chunkSize)
+        assert.Equal(t, "curl/7.81.0", r.Headers["user-agent"], "chunkSize = %d", chunkSize)
+        assert.Equal(t, "*/*", r.Headers["accept"], "chunkSize = %d", chunkSize)
+    }
+}
+
+func TestEmptyHeaders(t *testing.T) {
+    data := "GET / HTTP/1.1\r\n\r\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        r, err := RequestFromReader(reader)
+        require.NoError(t, err, "chunkSize = %d", chunkSize)
+        require.NotNil(t, r, "chunkSize = %d", chunkSize)
+        assert.Len(t, r.Headers, 0, "chunkSize = %d", chunkSize)
+    }
+}
+
+func TestMalformedHeader(t *testing.T) {
+    data := "GET / HTTP/1.1\r\nHost localhost:42069\r\n\r\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        _, err := RequestFromReader(reader)
+        require.Error(t, err, "chunkSize = %d", chunkSize)
+    }
+}
+
+func TestDuplicateHeaders(t *testing.T) {
+    data := "GET / HTTP/1.1\r\nAccept: text/html\r\nAccept: application/xhtml+xml\r\n\r\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+		 data:		  data,
+            numBytesPerRead: chunkSize,
+        }
+        r, err := RequestFromReader(reader)
+        require.NoError(t, err, "chunkSize = %d", chunkSize)
+        require.NotNil(t, r, "chunkSize = %d", chunkSize)
+        assert.Equal(t, "text/html,application/xhtml+xml", r.Headers["accept"], "chunkSize = %d", chunkSize)
+    }
+}
+
+func TestCaseInsensitiveHeaders(t *testing.T) {
+    data := "GET / HTTP/1.1\r\nHOST: localhost:42069\r\nUSER-AGENT: curl/7.81.0\r\n\r\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        r, err := RequestFromReader(reader)
+        require.NoError(t, err, "chunkSize = %d", chunkSize)
+        require.NotNil(t, r, "chunkSize = %d", chunkSize)
+        assert.Equal(t, "localhost:42069", r.Headers["host"], "chunkSize = %d", chunkSize)
+        assert.Equal(t, "curl/7.81.0", r.Headers["user-agent"], "chunkSize = %d", chunkSize)
+    }
+}
+
+func TestMissingEndOfHeaders(t *testing.T) {
+    data := "GET / HTTP/1.1\r\nHost: localhost:42069\r\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        _, err := RequestFromReader(reader)
+        require.Error(t, err, "chunkSize = %d", chunkSize)
+    }
+}
