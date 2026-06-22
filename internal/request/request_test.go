@@ -197,3 +197,92 @@ func TestMissingEndOfHeaders(t *testing.T) {
         require.Error(t, err, "chunkSize = %d", chunkSize)
     }
 }
+
+
+func TestStandardBody(t *testing.T) {
+    data := "POST /submit HTTP/1.1\r\n" +
+        "Host: localhost:42069\r\n" +
+        "Content-Length: 13\r\n" +
+        "\r\n" +
+        "hello world!\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        r, err := RequestFromReader(reader)
+        require.NoError(t, err, "chunkSize = %d", chunkSize)
+        require.NotNil(t, r, "chunkSize = %d", chunkSize)
+        assert.Equal(t, "hello world!\n", string(r.Body), "chunkSize = %d", chunkSize)
+    }
+}
+
+
+func TestEmptyBodyZeroContentLength(t *testing.T) {
+    data := "POST /submit HTTP/1.1\r\n" +
+        "Host: localhost:42069\r\n" +
+        "Content-Length: 0\r\n" +
+        "\r\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        r, err := RequestFromReader(reader)
+        require.NoError(t, err, "chunkSize = %d", chunkSize)
+        require.NotNil(t, r, "chunkSize = %d", chunkSize)
+        assert.Empty(t, r.Body, "chunkSize = %d", chunkSize)
+    }
+}
+
+
+func TestEmptyBodyNoContentLength(t *testing.T) {
+    data := "GET / HTTP/1.1\r\n" +
+        "Host: localhost:42069\r\n" +
+        "\r\n"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        r, err := RequestFromReader(reader)
+        require.NoError(t, err, "chunkSize = %d", chunkSize)
+        require.NotNil(t, r, "chunkSize = %d", chunkSize)
+        assert.Empty(t, r.Body, "chunkSize = %d", chunkSize)
+    }
+}
+
+
+func TestBodyShorterThanContentLength(t *testing.T) {
+    data := "POST /submit HTTP/1.1\r\n" +
+        "Host: localhost:42069\r\n" +
+        "Content-Length: 20\r\n" +
+        "\r\n" +
+        "partial content"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        _, err := RequestFromReader(reader)
+        require.Error(t, err, "chunkSize = %d", chunkSize)
+    }
+}
+
+
+func TestNoContentLengthButBodyExists(t *testing.T) {
+    data := "POST /submit HTTP/1.1\r\n" +
+        "Host: localhost:42069\r\n" +
+        "\r\n" +
+        "ignored body content"
+    for chunkSize := 1; chunkSize <= len(data); chunkSize++ {
+        reader := &chunkReader{
+            data:            data,
+            numBytesPerRead: chunkSize,
+        }
+        r, err := RequestFromReader(reader)
+        require.NoError(t, err, "chunkSize = %d", chunkSize)
+        require.NotNil(t, r, "chunkSize = %d", chunkSize)
+        assert.Empty(t, r.Body, "chunkSize = %d", chunkSize)
+    }
+}

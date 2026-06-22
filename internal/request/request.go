@@ -4,12 +4,14 @@ import (
 	"errors"
 	"httpfromtcp/internal/headers"
 	"io"
+	"strconv"
 	"strings"
 )
 
 type Request struct {
 	RequestLine RequestLine
 	Headers     headers.Headers
+	Body		[]byte
 	state       int // Tracks the current stage of parsing
 }
 
@@ -23,6 +25,7 @@ type RequestLine struct {
 const (
 	requestStateInitialized    = iota
 	requestStateParsingHeaders // Waiting to parse the first line (RequestLine)
+	requestStateParsingBody	   // parsing the HTTP request body
 	requestStateDone           // Fully parsed the request line
 )
 
@@ -71,6 +74,9 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			if errors.Is(err, io.EOF) {
 				// Gracefully handle EOF by marking state as done
 				if r.state != requestStateDone {
+					if r.state == requestStateParsingBody {
+						return nil, errors.New("body shorter than Content-Length")
+					}
 					return nil, errors.New("missing the end of headers")
 				}
 				break
@@ -125,10 +131,34 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 		}
 
 		if done {
-			r.state = requestStateDone
+			r.state = requestStateParsingBody
 		}
 
 		return consumed, nil
+
+	case requestStateParsingBody:
+		contentLengthStr := r.Headers.Get("Content-Length")
+		if contentLengthStr == "" {
+			r.state = requestStateDone
+			return 0, nil
+		}
+
+		contentLength, err := strconv.Atoi(contentLengthStr)
+		if err != nil {
+			return 0, errors.New("invalid Content-Length Header")
+		}
+
+		r.Body = append(r.Body, data...)
+
+		if len(r.Body) > contentLength {
+			return 0, errors.New("body exceeds Content-Length")
+		}
+
+		if len(r.Body) == contentLength {
+			r.state = requestStateDone
+		}
+
+		return len(data), nil
 
 	case requestStateDone:
 		// Safety check: Parser should not receive data if it thinks it's finished

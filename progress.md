@@ -86,6 +86,15 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Wrote comprehensive unit tests verifying standard headers, duplicate header aggregation, casing, and premature header termination.
   - Updated the TCP listener server to print formatted HTTP Request Line and sorted Headers on successful client request.
 
+### 11. Stateful Body Parsing & Content-Length Check
+- **Goal:** Implement request body parsing based on the incoming `Content-Length` header.
+- **Key Learning:**
+  - Added `.Get(key)` lookup utility to `Headers` to support case-insensitive header queries.
+  - Defined the `requestStateParsingBody` state and transitioned from header parsing to body parsing once CRLF delimiter marks headers end.
+  - Parsed `Content-Length` to compute expected body payload bytes.
+  - Dynamically read and appended payload chunks to the `Request.Body` byte slice, returning errors if the body overflows or ends prematurely (unexpected EOF).
+  - Wrote robust tests to verify standard body payloads, empty bodies, no content-length bodies, and truncated body errors.
+
 ---
 
 ## Essential Commands Reference

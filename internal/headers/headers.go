@@ -73,3 +73,9 @@ func isValidTokenChar(ch byte) bool {
 	}
 	return false
 }
+
+
+//getting the header value by key with the case insensitivity as well
+func (h Headers) Get(key string) string {
+	return h[strings.ToLower(key)]
+}
