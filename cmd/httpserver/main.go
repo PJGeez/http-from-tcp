@@ -1,22 +1,42 @@
 package main
 
 import (
-	"syscall"
+	"httpfromtcp/internal/request"
+	"httpfromtcp/internal/server"
+	"io"
 	"log"
 	"os"
 	"os/signal"
-	"httpfromtcp/internal/server"
+	"syscall"
 )
 
 const port = 42069
 
 func main() {
-	server, err := server.Serve(port)
+	handler := func(req *request.Request, w io.Writer) error {
+		switch req.RequestLine.RequestTarget {
+		case "/yourproblem":
+			return server.HandlerError{
+				StatusCode: 400,
+				Message:    "Your problem is not my problem\n",
+			}
+		case "/myproblem":
+			return server.HandlerError{
+				StatusCode: 500,
+				Message:    "Woopsie, my bad\n",
+			}
+		default:
+			_, err := w.Write([]byte("All good, frfr\n"))
+			return err
+		}
+	}
+
+	srv, err := server.Serve(port, handler)
 	if err != nil {
 		log.Fatalf("Error starting server: %v", err)
 	}
 
-	defer server.Close()
+	defer srv.Close()
 	log.Println("Server started on port", port)
 
 	sigChan := make(chan os.Signal, 1)

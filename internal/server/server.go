@@ -7,15 +7,46 @@ import (
 	"log"
 	"net"
 	"sync/atomic"
+	"bytes"
+	"errors"
+	"io"
 )
 
 type Server struct {
 	listener net.Listener
 	isClosed atomic.Bool
+	handler	Handler
+}
+
+type HandlerError struct {
+	StatusCode	response.StatusCode
+	Message		string
 }
 
 
-func Serve(port int) (*Server, error) {
+func (e HandlerError) Error() string {
+	return e.Message
+}
+
+
+func (e HandlerError) Write(w io.Writer) error {
+	if err := response.WriteStatusLine(w, e.StatusCode); err != nil {
+		return err
+	}
+	defaultHeaders := response.GetDefaultHeader(len(e.Message))
+
+	if err := response.WriteHeaders(w, defaultHeaders); err != nil {
+		return err
+	}
+	_, err := w.Write([]byte(e.Message))
+	return err
+}
+
+
+type Handler func(req *request.Request, w io.Writer) error
+
+
+func Serve(port int, handler Handler) (*Server, error) {
 	addr := fmt.Sprintf(":%d", port)
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -24,6 +55,7 @@ func Serve(port int) (*Server, error) {
 
 	s := &Server{
 		listener: listener,
+		handler: handler,
 	}
 
 	go s.listen()
@@ -56,19 +88,49 @@ func (s *Server) listen() {
 
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
-	// Read and parse the incoming request, ignoring parsing errors for this step
-	_, _ = request.RequestFromReader(conn)
 
-	// Write HTTP Status Line
-	if err := response.WriteStatusLine(conn, response.StatusOk); err != nil {
-		log.Printf("Error writing status line: %v", err)
+	req, err := request.RequestFromReader(conn)
+	if err != nil {
+		errVal := HandlerError {
+			StatusCode: response.StatusBadRequest,
+			Message: "Bad Request\n",
+		}
+
+		_ = errVal.Write(conn)
+
 		return
 	}
 
-	// Write Default Headers (with 0 Content-Length)
-	defaultHeaders := response.GetDefaultHeader(0)
-	if err := response.WriteHeaders(conn, defaultHeaders); err != nil {
-		log.Printf("Error writing headers: %v", err)
+	var buf bytes.Buffer
+	handlerErr := s.handler(req, &buf)
+
+	if handlerErr != nil {
+		var hErr HandlerError
+
+		if errors.As(handlerErr, &hErr) {
+			_ = hErr.Write(conn)
+		} else {
+			internalErr := HandlerError {
+				StatusCode: response.StatusInternalServerError,
+				Message: handlerErr.Error(),
+			}
+			_ = internalErr.Write(conn)
+		}
 		return
 	}
+
+	// Write response status code and headers
+    bodyBytes := buf.Bytes()
+    if err := response.WriteStatusLine(conn, response.StatusOk); err != nil {
+        log.Printf("Error writing status line: %v", err)
+        return
+    }
+    defaultHeaders := response.GetDefaultHeader(len(bodyBytes))
+    if err := response.WriteHeaders(conn, defaultHeaders); err != nil {
+        log.Printf("Error writing headers: %v", err)
+        return
+    }
+    if _, err := conn.Write(bodyBytes); err != nil {
+        log.Printf("Error writing body: %v", err)
+    }
 }

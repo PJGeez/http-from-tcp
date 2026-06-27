@@ -110,6 +110,15 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Built `GetDefaultHeaders(contentLen int)` and `WriteHeaders(w io.Writer, headers headers.Headers)` to output alphabet-sorted canonical HTTP headers terminated by CRLF.
   - Integrated `request.RequestFromReader` and `response` packages within the server's connection handler to parse requests and reply with default HTTP responses.
 
+### 14. Custom Request Handlers & Structured Errors
+- **Goal:** Support dynamic server logic via custom Request Handlers and structured HTTP error responses.
+- **Key Learning:**
+  - Defined the `Handler` function type matching `func(req *request.Request, w io.Writer) error` to write to a buffered stream.
+  - Introduced the `HandlerError` struct mapping to standard HTTP error codes, implementing the `error` interface.
+  - Added unified HTTP formatting for error writes via `(HandlerError).Write(w io.Writer)`.
+  - Refactored `server.Serve` to accept a custom handler, invoking it concurrently and writing the formatted buffer payload on success.
+  - Setup routing logic in main server execution to catch path variations and test custom 400/500 code branches.
+
 ---
 
 ## Essential Commands Reference
