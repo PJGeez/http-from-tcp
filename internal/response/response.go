@@ -143,3 +143,31 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 func (w *Writer) HasStarted() bool {
 	return w.state != writerStateStart
 }
+
+func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
+	if w.state != writerStateHeadersWritten {
+		return 0, errors.New("must write headers before chunked body")
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+	chunkHeader := fmt.Sprintf("%x\r\n", len(p))
+	if _, err := w.w.Write([]byte(chunkHeader)); err != nil {
+		return 0, err
+	}
+	if _, err := w.w.Write(p); err != nil {
+		return 0, err
+	}
+	if _, err := w.w.Write([]byte("\r\n")); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	if w.state != writerStateHeadersWritten {
+		return 0, errors.New("must write headers before completing chunked body")
+	}
+	n, err := w.w.Write([]byte("0\r\n\r\n"))
+	return n, err
+}

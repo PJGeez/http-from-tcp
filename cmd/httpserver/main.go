@@ -1,12 +1,16 @@
 package main
 
 import (
+	"errors"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
 	"httpfromtcp/internal/server"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
@@ -14,6 +18,55 @@ const port = 42069
 
 func main() {
 	handler := func(req *request.Request, w *response.Writer) error {
+		if strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin") {
+			path := strings.TrimPrefix(req.RequestLine.RequestTarget, "/httpbin")
+			url := "https://httpbin.org" + path
+
+			resp, err := http.Get(url)
+			if err != nil {
+				return err
+			}
+			defer resp.Body.Close()
+
+			statusCode := response.StatusCode(resp.StatusCode)
+			if err := w.WriteStatusLine(statusCode); err != nil {
+				return err
+			}
+
+			h := response.GetDefaultHeader(0)
+			delete(h, "content-length")
+			h.Set("Transfer-Encoding", "chunked")
+			contentType := resp.Header.Get("Content-Type")
+			if contentType != "" {
+				h.Set("Content-Type", contentType)
+			}
+			if err := w.WriteHeaders(h); err != nil {
+				return err
+			}
+
+			buf := make([]byte, 1024)
+			for {
+				n, err := resp.Body.Read(buf)
+				if n > 0 {
+					log.Printf("Read %d bytes from proxy\n", n)
+					if _, writeErr := w.WriteChunkedBody(buf[:n]); writeErr != nil {
+						return writeErr
+					}
+				}
+				if err != nil {
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					return err
+				}
+			}
+
+			if _, err := w.WriteChunkedBodyDone(); err != nil {
+				return err
+			}
+			return nil
+		}
+
 		switch req.RequestLine.RequestTarget {
 		case "/yourproblem":
 			body := []byte(`<html>

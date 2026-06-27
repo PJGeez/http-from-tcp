@@ -129,6 +129,13 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Refactored server handle logic to prevent duplicate writes by checking `writer.HasStarted()` on failure.
   - Updated router in main package to return custom HTML pages for Status 200, 400, and 500 branches.
 
+### 16. HTTP Proxy & Chunked Encoding Support
+- **Goal:** Support chunked encoding responses and proxy incoming HTTP requests to an upstream server.
+- **Key Learning:**
+  - Implemented `WriteChunkedBody` and `WriteChunkedBodyDone` methods on `response.Writer` to write raw chunk payloads and complete the stream using hexadecimal length markers.
+  - Added a proxy handler for `/httpbin/*` using `net/http` to fetch dynamic endpoints from httpbin.org.
+  - Forwarded fetched chunks in real-time, removing `Content-Length` and specifying the `Transfer-Encoding: chunked` header.
+
 ---
 
 ## Essential Commands Reference
