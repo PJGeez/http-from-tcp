@@ -95,6 +95,21 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Dynamically read and appended payload chunks to the `Request.Body` byte slice, returning errors if the body overflows or ends prematurely (unexpected EOF).
   - Wrote robust tests to verify standard body payloads, empty bodies, no content-length bodies, and truncated body errors.
 
+### 12. Basic HTTP Server & Connection Close Semantics
+- **Goal:** Build a concurrent HTTP server that accepts TCP connections and writes responses.
+- **Key Learning:**
+  - Setup a concurrent HTTP server framework (`Serve`, `Close`, `listen`, `handle`) using `net.Listener` and Go routine workers.
+  - Implemented graceful shutdown using an OS signal channel (`sigChan`) and `sync/atomic.Bool` to safely ignore socket accept errors upon shutdown.
+  - Explored HTTP content termination semantics by removing `Content-Length`, observing that clients are forced to read until the TCP connection closes to determine payload boundaries.
+
+### 13. HTTP Responses Construction
+- **Goal:** Create a structured response package to construct and write HTTP status lines, canonical headers, and default response payloads.
+- **Key Learning:**
+  - Designed the `response` package containing a `StatusCode` enum mapping status codes (200, 400, 500) to standard HTTP reason phrases.
+  - Implemented `WriteStatusLine(w io.Writer, statusCode StatusCode)` to write formatted status headers.
+  - Built `GetDefaultHeaders(contentLen int)` and `WriteHeaders(w io.Writer, headers headers.Headers)` to output alphabet-sorted canonical HTTP headers terminated by CRLF.
+  - Integrated `request.RequestFromReader` and `response` packages within the server's connection handler to parse requests and reply with default HTTP responses.
+
 ---
 
 ## Essential Commands Reference
