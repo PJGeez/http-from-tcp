@@ -168,6 +168,13 @@ func (w *Writer) WriteChunkedBodyDone() (int, error) {
 	if w.state != writerStateHeadersWritten {
 		return 0, errors.New("must write headers before completing chunked body")
 	}
-	n, err := w.w.Write([]byte("0\r\n\r\n"))
+	n, err := w.w.Write([]byte("0\r\n"))
 	return n, err
+}
+
+func (w *Writer) WriteTrailers(h headers.Headers) error {
+	if w.state != writerStateHeadersWritten {
+		return errors.New("must write headers before writing trailers")
+	}
+	return WriteHeaders(w.w, h)
 }

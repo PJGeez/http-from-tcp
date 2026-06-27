@@ -136,6 +136,15 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Added a proxy handler for `/httpbin/*` using `net/http` to fetch dynamic endpoints from httpbin.org.
   - Forwarded fetched chunks in real-time, removing `Content-Length` and specifying the `Transfer-Encoding: chunked` header.
 
+### 17. HTTP Trailers & Content Verification
+- **Goal:** Support HTTP chunked trailer encoding to send dynamically computed metadata (like checksums) at the end of the response body.
+- **Key Learning:**
+  - Implemented `WriteTrailers(h Headers)` to output key-value trailer pairs terminated by CRLF.
+  - Adjusted `WriteChunkedBodyDone` to terminate body chunking with `0\r\n` without closing the chunked stream immediately, allowing subsequent trailer writes.
+  - Announced the expected trailing fields by setting the `Trailer` header value beforehand.
+  - Accumulated the streamed proxy response payload into a single buffer to dynamically calculate a SHA256 checksum and payload byte length.
+  - Sent `X-Content-SHA256` and `X-Content-Length` headers inside the trailer segment at the end of the HTTP response.
+
 ---
 
 ## Essential Commands Reference

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
 	"httpfromtcp/internal/server"
@@ -10,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -36,6 +39,7 @@ func main() {
 			h := response.GetDefaultHeader(0)
 			delete(h, "content-length")
 			h.Set("Transfer-Encoding", "chunked")
+			h.Set("Trailer", "X-Content-SHA256, X-Content-Length")
 			contentType := resp.Header.Get("Content-Type")
 			if contentType != "" {
 				h.Set("Content-Type", contentType)
@@ -44,11 +48,13 @@ func main() {
 				return err
 			}
 
+			var fullBody []byte
 			buf := make([]byte, 1024)
 			for {
 				n, err := resp.Body.Read(buf)
 				if n > 0 {
 					log.Printf("Read %d bytes from proxy\n", n)
+					fullBody = append(fullBody, buf[:n]...)
 					if _, writeErr := w.WriteChunkedBody(buf[:n]); writeErr != nil {
 						return writeErr
 					}
@@ -64,6 +70,20 @@ func main() {
 			if _, err := w.WriteChunkedBodyDone(); err != nil {
 				return err
 			}
+
+			hash := sha256.Sum256(fullBody)
+			hashHex := fmt.Sprintf("%x", hash)
+
+			trailerHeaders := response.GetDefaultHeader(0)
+			delete(trailerHeaders, "connection")
+			delete(trailerHeaders, "content-type")
+			trailerHeaders.Set("X-Content-SHA256", hashHex)
+			trailerHeaders.Set("X-Content-Length", strconv.Itoa(len(fullBody)))
+
+			if err := w.WriteTrailers(trailerHeaders); err != nil {
+				return err
+			}
+
 			return nil
 		}
 
