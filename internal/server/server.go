@@ -2,6 +2,8 @@ package server
 
 import (
 	"fmt"
+	"httpfromtcp/internal/request"
+	"httpfromtcp/internal/response"
 	"log"
 	"net"
 	"sync/atomic"
@@ -54,13 +56,19 @@ func (s *Server) listen() {
 
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
-	response := "HTTP/1.1 200 OK\r\n" +
-		"Content-Type: text/plain\r\n" +
-		"\r\n" +
-		"Hello World!"
+	// Read and parse the incoming request, ignoring parsing errors for this step
+	_, _ = request.RequestFromReader(conn)
 
-	_, err := conn.Write([]byte(response))
-	if err != nil {
-		log.Printf("Error writing response: %v", err)
+	// Write HTTP Status Line
+	if err := response.WriteStatusLine(conn, response.StatusOk); err != nil {
+		log.Printf("Error writing status line: %v", err)
+		return
+	}
+
+	// Write Default Headers (with 0 Content-Length)
+	defaultHeaders := response.GetDefaultHeader(0)
+	if err := response.WriteHeaders(conn, defaultHeaders); err != nil {
+		log.Printf("Error writing headers: %v", err)
+		return
 	}
 }
