@@ -88,6 +88,27 @@ func main() {
 		}
 
 		switch req.RequestLine.RequestTarget {
+		case "/video":
+			body, err := os.ReadFile("assets/vim.mp4")
+			if err != nil {
+				return server.HandlerError{
+					StatusCode: response.StatusInternalServerError,
+					Message:    "Failed to load video file\n",
+				}
+			}
+			if err := w.WriteStatusLine(response.StatusOk); err != nil {
+				return err
+			}
+			h := response.GetDefaultHeader(len(body))
+			h.Set("Content-Type", "video/mp4")
+			if err := w.WriteHeaders(h); err != nil {
+				return err
+			}
+			if _, err := w.WriteBody(body); err != nil {
+				return err
+			}
+			return nil
+
 		case "/yourproblem":
 			body := []byte(`<html>
   <head>

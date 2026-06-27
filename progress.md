@@ -145,6 +145,13 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Accumulated the streamed proxy response payload into a single buffer to dynamically calculate a SHA256 checksum and payload byte length.
   - Sent `X-Content-SHA256` and `X-Content-Length` headers inside the trailer segment at the end of the HTTP response.
 
+### 18. Binary Payload Support (Video Streaming)
+- **Goal:** Support serving raw binary assets (such as video files) to a client with correct Content-Type mapping.
+- **Key Learning:**
+  - Configured git to ignore large raw downloads using `.gitignore`.
+  - Implemented a `/video` route handler reading local binary `vim.mp4` assets using `os.ReadFile`.
+  - Transmitted the raw content with the matching `video/mp4` MIME type, demonstrating our server abstraction's capability of handling complex binary streams.
+
 ---
 
 ## Essential Commands Reference
