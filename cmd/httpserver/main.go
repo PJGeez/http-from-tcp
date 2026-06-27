@@ -2,8 +2,8 @@ package main
 
 import (
 	"httpfromtcp/internal/request"
+	"httpfromtcp/internal/response"
 	"httpfromtcp/internal/server"
-	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -13,21 +13,82 @@ import (
 const port = 42069
 
 func main() {
-	handler := func(req *request.Request, w io.Writer) error {
+	handler := func(req *request.Request, w *response.Writer) error {
 		switch req.RequestLine.RequestTarget {
 		case "/yourproblem":
-			return server.HandlerError{
-				StatusCode: 400,
-				Message:    "Your problem is not my problem\n",
+			body := []byte(`<html>
+  <head>
+    <title>400 Bad Request</title>
+  </head>
+  <body>
+    <h1>Bad Request</h1>
+    <p>Your request honestly kinda sucked.</p>
+  </body>
+</html>`)
+			if err := w.WriteStatusLine(response.StatusBadRequest); err != nil {
+				return err
 			}
+			h := response.GetDefaultHeader(len(body))
+			h.Set("Content-Type", "text/html")
+			if err := w.WriteHeaders(h); err != nil {
+				return err
+			}
+			if _, err := w.WriteBody(body); err != nil {
+				return err
+			}
+			return server.HandlerError{
+				StatusCode: response.StatusBadRequest,
+				Message:    string(body),
+			}
+
 		case "/myproblem":
-			return server.HandlerError{
-				StatusCode: 500,
-				Message:    "Woopsie, my bad\n",
+			body := []byte(`<html>
+  <head>
+    <title>500 Internal Server Error</title>
+  </head>
+  <body>
+    <h1>Internal Server Error</h1>
+    <p>Okay, you know what? This one is on me.</p>
+  </body>
+</html>`)
+			if err := w.WriteStatusLine(response.StatusInternalServerError); err != nil {
+				return err
 			}
+			h := response.GetDefaultHeader(len(body))
+			h.Set("Content-Type", "text/html")
+			if err := w.WriteHeaders(h); err != nil {
+				return err
+			}
+			if _, err := w.WriteBody(body); err != nil {
+				return err
+			}
+			return server.HandlerError{
+				StatusCode: response.StatusInternalServerError,
+				Message:    string(body),
+			}
+
 		default:
-			_, err := w.Write([]byte("All good, frfr\n"))
-			return err
+			body := []byte(`<html>
+  <head>
+    <title>200 OK</title>
+  </head>
+  <body>
+    <h1>Success!</h1>
+    <p>Your request was an absolute banger.</p>
+  </body>
+</html>`)
+			if err := w.WriteStatusLine(response.StatusOk); err != nil {
+				return err
+			}
+			h := response.GetDefaultHeader(len(body))
+			h.Set("Content-Type", "text/html")
+			if err := w.WriteHeaders(h); err != nil {
+				return err
+			}
+			if _, err := w.WriteBody(body); err != nil {
+				return err
+			}
+			return nil
 		}
 	}
 

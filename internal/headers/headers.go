@@ -79,3 +79,8 @@ func isValidTokenChar(ch byte) bool {
 func (h Headers) Get(key string) string {
 	return h[strings.ToLower(key)]
 }
+
+// Set overrides the value for the given header key.
+func (h Headers) Set(key, value string) {
+	h[strings.ToLower(key)] = value
+}

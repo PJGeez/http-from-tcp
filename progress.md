@@ -119,6 +119,16 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Refactored `server.Serve` to accept a custom handler, invoking it concurrently and writing the formatted buffer payload on success.
   - Setup routing logic in main server execution to catch path variations and test custom 400/500 code branches.
 
+### 15. HTML Responses & Stateful Response Writer
+- **Goal:** Enable HTML payload support and enforce sequential response construction using a stateful writer.
+- **Key Learning:**
+  - Added `Set(key, value)` method to `headers.Headers` to support header overrides.
+  - Created `response.Writer` which tracks write sequence (`writerStateStart` -> `writerStateStatusWritten` -> `writerStateHeadersWritten`).
+  - Enforced correct order of operations in response sending via status, headers, and body sequence validation, raising errors on out-of-order calls.
+  - Enabled direct streaming by passing `response.Writer` directly to `Handler`, giving handlers full header override and content type control (e.g. setting `Content-Type` to `text/html`).
+  - Refactored server handle logic to prevent duplicate writes by checking `writer.HasStarted()` on failure.
+  - Updated router in main package to return custom HTML pages for Status 200, 400, and 500 branches.
+
 ---
 
 ## Essential Commands Reference

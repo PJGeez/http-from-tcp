@@ -1,15 +1,14 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
+	"io"
 	"log"
 	"net"
 	"sync/atomic"
-	"bytes"
-	"errors"
-	"io"
 )
 
 type Server struct {
@@ -43,7 +42,7 @@ func (e HandlerError) Write(w io.Writer) error {
 }
 
 
-type Handler func(req *request.Request, w io.Writer) error
+type Handler func(req *request.Request, w *response.Writer) error
 
 
 func Serve(port int, handler Handler) (*Server, error) {
@@ -101,36 +100,23 @@ func (s *Server) handle(conn net.Conn) {
 		return
 	}
 
-	var buf bytes.Buffer
-	handlerErr := s.handler(req, &buf)
+	writer := response.NewWriter(conn)
+	handlerErr := s.handler(req, writer)
 
 	if handlerErr != nil {
-		var hErr HandlerError
+		if !writer.HasStarted() {
+			var hErr HandlerError
 
-		if errors.As(handlerErr, &hErr) {
-			_ = hErr.Write(conn)
-		} else {
-			internalErr := HandlerError {
-				StatusCode: response.StatusInternalServerError,
-				Message: handlerErr.Error(),
+			if errors.As(handlerErr, &hErr) {
+				_ = hErr.Write(conn)
+			} else {
+				internalErr := HandlerError {
+					StatusCode: response.StatusInternalServerError,
+					Message: handlerErr.Error(),
+				}
+				_ = internalErr.Write(conn)
 			}
-			_ = internalErr.Write(conn)
 		}
 		return
 	}
-
-	// Write response status code and headers
-    bodyBytes := buf.Bytes()
-    if err := response.WriteStatusLine(conn, response.StatusOk); err != nil {
-        log.Printf("Error writing status line: %v", err)
-        return
-    }
-    defaultHeaders := response.GetDefaultHeader(len(bodyBytes))
-    if err := response.WriteHeaders(conn, defaultHeaders); err != nil {
-        log.Printf("Error writing headers: %v", err)
-        return
-    }
-    if _, err := conn.Write(bodyBytes); err != nil {
-        log.Printf("Error writing body: %v", err)
-    }
 }

@@ -1,6 +1,7 @@
 package response
 
 import (
+	"errors"
 	"fmt"
 	"httpfromtcp/internal/headers"
 	"io"
@@ -88,4 +89,57 @@ func canonicalHeaderKey(key string) string {
 
 		return strings.Join(parts, "-")
 	}
+}
+
+type writerState int
+
+const (
+	writerStateStart writerState = iota
+	writerStateStatusWritten
+	writerStateHeadersWritten
+)
+
+type Writer struct {
+	w     io.Writer
+	state writerState
+}
+
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{
+		w:     w,
+		state: writerStateStart,
+	}
+}
+
+func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
+	if w.state != writerStateStart {
+		return errors.New("status line already written or written out of order")
+	}
+	if err := WriteStatusLine(w.w, statusCode); err != nil {
+		return err
+	}
+	w.state = writerStateStatusWritten
+	return nil
+}
+
+func (w *Writer) WriteHeaders(headers headers.Headers) error {
+	if w.state != writerStateStatusWritten {
+		return errors.New("headers written out of order (must write status line first)")
+	}
+	if err := WriteHeaders(w.w, headers); err != nil {
+		return err
+	}
+	w.state = writerStateHeadersWritten
+	return nil
+}
+
+func (w *Writer) WriteBody(p []byte) (int, error) {
+	if w.state != writerStateHeadersWritten {
+		return 0, errors.New("body written out of order (must write headers first)")
+	}
+	return w.w.Write(p)
+}
+
+func (w *Writer) HasStarted() bool {
+	return w.state != writerStateStart
 }
