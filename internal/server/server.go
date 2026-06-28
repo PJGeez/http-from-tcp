@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
+	"httpfromtcp/internal/router"
 	"io"
 	"log"
 	"net"
@@ -14,7 +15,7 @@ import (
 type Server struct {
 	listener net.Listener
 	isClosed atomic.Bool
-	handler	Handler
+	router   *router.Router
 }
 
 type HandlerError struct {
@@ -42,10 +43,7 @@ func (e HandlerError) Write(w io.Writer) error {
 }
 
 
-type Handler func(req *request.Request, w *response.Writer) error
-
-
-func Serve(port int, handler Handler) (*Server, error) {
+func Serve(port int, r *router.Router) (*Server, error) {
 	addr := fmt.Sprintf(":%d", port)
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -54,7 +52,7 @@ func Serve(port int, handler Handler) (*Server, error) {
 
 	s := &Server{
 		listener: listener,
-		handler: handler,
+		router:   r,
 	}
 
 	go s.listen()
@@ -101,7 +99,19 @@ func (s *Server) handle(conn net.Conn) {
 	}
 
 	writer := response.NewWriter(conn)
-	handlerErr := s.handler(req, writer)
+	handler, params := s.router.Match(req.RequestLine.Method, req.RequestLine.RequestTarget)
+	if handler == nil {
+		errVal := HandlerError {
+			StatusCode: 404,
+			Message: "Not Found\n",
+		}
+		_ = errVal.Write(conn)
+		return
+	}
+
+	req.Params = params
+
+	handlerErr := handler(req, writer)
 
 	if handlerErr != nil {
 		if !writer.HasStarted() {

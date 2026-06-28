@@ -152,6 +152,14 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Implemented a `/video` route handler reading local binary `vim.mp4` assets using `os.ReadFile`.
   - Transmitted the raw content with the matching `video/mp4` MIME type, demonstrating our server abstraction's capability of handling complex binary streams.
 
+### 19. Production Mux Router & dynamic URL params matching
+- **Goal:** Replace manual routing switches with a tree-structured route multiplexer supporting url parameters and wildcard filepath bindings.
+- **Key Learning:**
+  - Designed dynamic tree nodes supporting literal routes, colon variables (`:id`), and catch-all trailing parameters (`*filepath`).
+  - Added request parameter storage to `Request` struct (`Request.Params`) to populate URL parameters dynamically on successful routing matches.
+  - Decoupled server handlers out of the core network socket loop in `server.go`, using clean routing lookups and mapping standard 404 response cases.
+  - Setup routing packages under `internal/router` with solid test validation covering static, dynamic, and method checking cases.
+
 ---
 
 ## Essential Commands Reference

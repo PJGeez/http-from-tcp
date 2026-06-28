@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
+	"httpfromtcp/internal/router"
 	"httpfromtcp/internal/server"
 	"io"
 	"log"
@@ -13,104 +14,107 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
-	"strings"
 	"syscall"
 )
 
 const port = 42069
 
 func main() {
-	handler := func(req *request.Request, w *response.Writer) error {
-		if strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin") {
-			path := strings.TrimPrefix(req.RequestLine.RequestTarget, "/httpbin")
-			url := "https://httpbin.org" + path
+	r := router.NewRouter()
 
-			resp, err := http.Get(url)
-			if err != nil {
-				return err
+	// Video Route
+	r.GET("/video", func(req *request.Request, w *response.Writer) error {
+		body, err := os.ReadFile("assets/vim.mp4")
+		if err != nil {
+			return server.HandlerError{
+				StatusCode: response.StatusInternalServerError,
+				Message:    "Failed to load video file\n",
 			}
-			defer resp.Body.Close()
+		}
+		if err := w.WriteStatusLine(response.StatusOk); err != nil {
+			return err
+		}
+		h := response.GetDefaultHeader(len(body))
+		h.Set("Content-Type", "video/mp4")
+		if err := w.WriteHeaders(h); err != nil {
+			return err
+		}
+		if _, err := w.WriteBody(body); err != nil {
+			return err
+		}
+		return nil
+	})
 
-			statusCode := response.StatusCode(resp.StatusCode)
-			if err := w.WriteStatusLine(statusCode); err != nil {
-				return err
-			}
+	// Httpbin Proxy Route
+	r.GET("/httpbin/*filepath", func(req *request.Request, w *response.Writer) error {
+		path := req.Params["filepath"]
+		url := "https://httpbin.org" + path
 
-			h := response.GetDefaultHeader(0)
-			delete(h, "content-length")
-			h.Set("Transfer-Encoding", "chunked")
-			h.Set("Trailer", "X-Content-SHA256, X-Content-Length")
-			contentType := resp.Header.Get("Content-Type")
-			if contentType != "" {
-				h.Set("Content-Type", contentType)
-			}
-			if err := w.WriteHeaders(h); err != nil {
-				return err
-			}
+		resp, err := http.Get(url)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
 
-			var fullBody []byte
-			buf := make([]byte, 1024)
-			for {
-				n, err := resp.Body.Read(buf)
-				if n > 0 {
-					log.Printf("Read %d bytes from proxy\n", n)
-					fullBody = append(fullBody, buf[:n]...)
-					if _, writeErr := w.WriteChunkedBody(buf[:n]); writeErr != nil {
-						return writeErr
-					}
-				}
-				if err != nil {
-					if errors.Is(err, io.EOF) {
-						break
-					}
-					return err
-				}
-			}
-
-			if _, err := w.WriteChunkedBodyDone(); err != nil {
-				return err
-			}
-
-			hash := sha256.Sum256(fullBody)
-			hashHex := fmt.Sprintf("%x", hash)
-
-			trailerHeaders := response.GetDefaultHeader(0)
-			delete(trailerHeaders, "connection")
-			delete(trailerHeaders, "content-type")
-			trailerHeaders.Set("X-Content-SHA256", hashHex)
-			trailerHeaders.Set("X-Content-Length", strconv.Itoa(len(fullBody)))
-
-			if err := w.WriteTrailers(trailerHeaders); err != nil {
-				return err
-			}
-
-			return nil
+		statusCode := response.StatusCode(resp.StatusCode)
+		if err := w.WriteStatusLine(statusCode); err != nil {
+			return err
 		}
 
-		switch req.RequestLine.RequestTarget {
-		case "/video":
-			body, err := os.ReadFile("assets/vim.mp4")
-			if err != nil {
-				return server.HandlerError{
-					StatusCode: response.StatusInternalServerError,
-					Message:    "Failed to load video file\n",
+		h := response.GetDefaultHeader(0)
+		delete(h, "content-length")
+		h.Set("Transfer-Encoding", "chunked")
+		h.Set("Trailer", "X-Content-SHA256, X-Content-Length")
+		contentType := resp.Header.Get("Content-Type")
+		if contentType != "" {
+			h.Set("Content-Type", contentType)
+		}
+		if err := w.WriteHeaders(h); err != nil {
+			return err
+		}
+
+		var fullBody []byte
+		buf := make([]byte, 1024)
+		for {
+			n, err := resp.Body.Read(buf)
+			if n > 0 {
+				log.Printf("Read %d bytes from proxy\n", n)
+				fullBody = append(fullBody, buf[:n]...)
+				if _, writeErr := w.WriteChunkedBody(buf[:n]); writeErr != nil {
+					return writeErr
 				}
 			}
-			if err := w.WriteStatusLine(response.StatusOk); err != nil {
+			if err != nil {
+				if errors.Is(err, io.EOF) {
+					break
+				}
 				return err
 			}
-			h := response.GetDefaultHeader(len(body))
-			h.Set("Content-Type", "video/mp4")
-			if err := w.WriteHeaders(h); err != nil {
-				return err
-			}
-			if _, err := w.WriteBody(body); err != nil {
-				return err
-			}
-			return nil
+		}
 
-		case "/yourproblem":
-			body := []byte(`<html>
+		if _, err := w.WriteChunkedBodyDone(); err != nil {
+			return err
+		}
+
+		hash := sha256.Sum256(fullBody)
+		hashHex := fmt.Sprintf("%x", hash)
+
+		trailerHeaders := response.GetDefaultHeader(0)
+		delete(trailerHeaders, "connection")
+		delete(trailerHeaders, "content-type")
+		trailerHeaders.Set("X-Content-SHA256", hashHex)
+		trailerHeaders.Set("X-Content-Length", strconv.Itoa(len(fullBody)))
+
+		if err := w.WriteTrailers(trailerHeaders); err != nil {
+			return err
+		}
+
+		return nil
+	})
+
+	// /yourproblem Route
+	r.GET("/yourproblem", func(req *request.Request, w *response.Writer) error {
+		body := []byte(`<html>
   <head>
     <title>400 Bad Request</title>
   </head>
@@ -119,24 +123,26 @@ func main() {
     <p>Your request honestly kinda sucked.</p>
   </body>
 </html>`)
-			if err := w.WriteStatusLine(response.StatusBadRequest); err != nil {
-				return err
-			}
-			h := response.GetDefaultHeader(len(body))
-			h.Set("Content-Type", "text/html")
-			if err := w.WriteHeaders(h); err != nil {
-				return err
-			}
-			if _, err := w.WriteBody(body); err != nil {
-				return err
-			}
-			return server.HandlerError{
-				StatusCode: response.StatusBadRequest,
-				Message:    string(body),
-			}
+		if err := w.WriteStatusLine(response.StatusBadRequest); err != nil {
+			return err
+		}
+		h := response.GetDefaultHeader(len(body))
+		h.Set("Content-Type", "text/html")
+		if err := w.WriteHeaders(h); err != nil {
+			return err
+		}
+		if _, err := w.WriteBody(body); err != nil {
+			return err
+		}
+		return server.HandlerError{
+			StatusCode: response.StatusBadRequest,
+			Message:    string(body),
+		}
+	})
 
-		case "/myproblem":
-			body := []byte(`<html>
+	// /myproblem Route
+	r.GET("/myproblem", func(req *request.Request, w *response.Writer) error {
+		body := []byte(`<html>
   <head>
     <title>500 Internal Server Error</title>
   </head>
@@ -145,24 +151,26 @@ func main() {
     <p>Okay, you know what? This one is on me.</p>
   </body>
 </html>`)
-			if err := w.WriteStatusLine(response.StatusInternalServerError); err != nil {
-				return err
-			}
-			h := response.GetDefaultHeader(len(body))
-			h.Set("Content-Type", "text/html")
-			if err := w.WriteHeaders(h); err != nil {
-				return err
-			}
-			if _, err := w.WriteBody(body); err != nil {
-				return err
-			}
-			return server.HandlerError{
-				StatusCode: response.StatusInternalServerError,
-				Message:    string(body),
-			}
+		if err := w.WriteStatusLine(response.StatusInternalServerError); err != nil {
+			return err
+		}
+		h := response.GetDefaultHeader(len(body))
+		h.Set("Content-Type", "text/html")
+		if err := w.WriteHeaders(h); err != nil {
+			return err
+		}
+		if _, err := w.WriteBody(body); err != nil {
+			return err
+		}
+		return server.HandlerError{
+			StatusCode: response.StatusInternalServerError,
+			Message:    string(body),
+		}
+	})
 
-		default:
-			body := []byte(`<html>
+	// Default Route
+	r.GET("/", func(req *request.Request, w *response.Writer) error {
+		body := []byte(`<html>
   <head>
     <title>200 OK</title>
   </head>
@@ -171,22 +179,21 @@ func main() {
     <p>Your request was an absolute banger.</p>
   </body>
 </html>`)
-			if err := w.WriteStatusLine(response.StatusOk); err != nil {
-				return err
-			}
-			h := response.GetDefaultHeader(len(body))
-			h.Set("Content-Type", "text/html")
-			if err := w.WriteHeaders(h); err != nil {
-				return err
-			}
-			if _, err := w.WriteBody(body); err != nil {
-				return err
-			}
-			return nil
+		if err := w.WriteStatusLine(response.StatusOk); err != nil {
+			return err
 		}
-	}
+		h := response.GetDefaultHeader(len(body))
+		h.Set("Content-Type", "text/html")
+		if err := w.WriteHeaders(h); err != nil {
+			return err
+		}
+		if _, err := w.WriteBody(body); err != nil {
+			return err
+		}
+		return nil
+	})
 
-	srv, err := server.Serve(port, handler)
+	srv, err := server.Serve(port, r)
 	if err != nil {
 		log.Fatalf("Error starting server: %v", err)
 	}

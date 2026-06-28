@@ -12,6 +12,7 @@ type Request struct {
 	RequestLine RequestLine
 	Headers     headers.Headers
 	Body		[]byte
+	Params      map[string]string
 	state       int // Tracks the current stage of parsing
 }
 
@@ -41,6 +42,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	r := &Request{
 		state:   requestStateInitialized,
 		Headers: headers.NewHeaders(),
+		Params:  make(map[string]string),
 	}
 
 	for r.state != requestStateDone {
