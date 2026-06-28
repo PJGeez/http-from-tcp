@@ -182,6 +182,13 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Programmed automated fallback generation of self-signed developers certificates dynamically in-memory using ECDSA P-256 keys, avoiding filesystem certificate boilerplate.
   - Wrote TLS integration tests using `tls.Dial` with `InsecureSkipVerify` configuration verifying end-to-end secure handshakes and HTTP request cycles.
 
+### 23. Deployment Configuration & User Guide
+- **Goal:** Create a production deployment pipeline and developer manual.
+- **Key Learning:**
+  - Created a multi-stage `Dockerfile` optimizing build size and isolating production runtimes using `alpine`.
+  - Authored a `docker-compose.yml` local container orchestration file.
+  - Compiled a detailed user manual (`documents/user_guide.md`) detailing routing updates, REST API extensions, Keep-Alive validation, and secure TLS handshake testing.
+
 ---
 
 ## Essential Commands Reference
