@@ -168,6 +168,20 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Added checks to immediately disconnect clients that request termination via `Connection: close`.
   - Created robust server-side integration tests validating Keep-Alive streaming and correct disconnect logic.
 
+### 21. Concurrency Guarding & Zero-Allocation Parser Buffers
+- **Goal:** Protect server resources against socket starvation and minimize parser memory churn under load.
+- **Key Learning:**
+  - Implemented channel-based semaphore limits to bound active handler worker routines to 1000 concurrent loops.
+  - Setup a global `sync.Pool` to recycle request-line parser buffers, preventing memory re-allocations on consecutive incoming packets.
+  - Designed robust integration tests checking that additional TCP dials correctly block when connection limits are reached.
+
+### 22. Transport Layer Security (TLS/HTTPS) & Dev Certificates
+- **Goal:** Add transport encryption (HTTPS) support with out-of-the-box self-signed ECDSA certificate generation.
+- **Key Learning:**
+  - Built `ServeTLS(port int, r *router.Router, certFile, keyFile string)` wrapping TCP listener connections inside secure `tls.Config`.
+  - Programmed automated fallback generation of self-signed developers certificates dynamically in-memory using ECDSA P-256 keys, avoiding filesystem certificate boilerplate.
+  - Wrote TLS integration tests using `tls.Dial` with `InsecureSkipVerify` configuration verifying end-to-end secure handshakes and HTTP request cycles.
+
 ---
 
 ## Essential Commands Reference

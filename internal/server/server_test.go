@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/tls"
 	"errors"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
@@ -168,5 +169,62 @@ func TestServerConcurrencyLimit(t *testing.T) {
 	res := string(buf[:n])
 	if !strings.Contains(res, "HTTP/1.1 200 OK") {
 		t.Fatalf("unexpected response from connection 2: %s", res)
+	}
+}
+
+func TestServerTLS(t *testing.T) {
+	r := router.NewRouter()
+	r.GET("/secure", func(req *request.Request, w *response.Writer) error {
+		if err := w.WriteStatusLine(response.StatusOk); err != nil {
+			return err
+		}
+		h := response.GetDefaultHeader(14)
+		h.Set("Connection", "close")
+		if err := w.WriteHeaders(h); err != nil {
+			return err
+		}
+		_, err := w.WriteBody([]byte("hello from tls"))
+		return err
+	})
+
+	srv, err := ServeTLS(0, r, "", "")
+	if err != nil {
+		t.Fatalf("failed to start TLS server: %v", err)
+	}
+	defer srv.Close()
+
+	addr := srv.listener.Addr().String()
+
+	config := &tls.Config{InsecureSkipVerify: true}
+	conn, err := tls.Dial("tcp", addr, config)
+	if err != nil {
+		t.Fatalf("failed to dial TLS server: %v", err)
+	}
+	defer conn.Close()
+
+	req := "GET /secure HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+	if _, err := conn.Write([]byte(req)); err != nil {
+		t.Fatalf("failed to write to TLS server: %v", err)
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	var res []byte
+	buf := make([]byte, 512)
+	for {
+		n, err := conn.Read(buf)
+		if n > 0 {
+			res = append(res, buf[:n]...)
+			if strings.Contains(string(res), "hello from tls") {
+				break
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+
+	resStr := string(res)
+	if !strings.Contains(resStr, "HTTP/1.1 200 OK") || !strings.Contains(resStr, "hello from tls") {
+		t.Fatalf("unexpected response from TLS server: %s", resStr)
 	}
 }
