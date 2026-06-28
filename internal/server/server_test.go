@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
 	"httpfromtcp/internal/router"
@@ -92,5 +93,80 @@ func TestServerKeepAlive(t *testing.T) {
 	_, err = conn.Read(buf)
 	if err == nil {
 		t.Fatal("expected connection to be closed by server")
+	}
+}
+
+func TestServerConcurrencyLimit(t *testing.T) {
+	r := router.NewRouter()
+	r.GET("/ping", func(req *request.Request, w *response.Writer) error {
+		if err := w.WriteStatusLine(response.StatusOk); err != nil {
+			return err
+		}
+		h := response.GetDefaultHeader(4)
+		if err := w.WriteHeaders(h); err != nil {
+			return err
+		}
+		_, err := w.WriteBody([]byte("pong"))
+		return err
+	})
+
+	srv, err := Serve(0, r)
+	if err != nil {
+		t.Fatalf("failed to start server: %v", err)
+	}
+	defer srv.Close()
+
+	// Limit to 1 concurrent connection
+	srv.sem = make(chan struct{}, 1)
+
+	addr := srv.listener.Addr().String()
+
+	// Connection 1
+	conn1, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatalf("failed to dial connection 1: %v", err)
+	}
+	defer conn1.Close()
+
+	// Connection 2 (this should connect at TCP level but its handler should block on semaphore)
+	conn2, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatalf("failed to dial connection 2: %v", err)
+	}
+	defer conn2.Close()
+
+	// Try writing request to connection 2.
+	// Since handler is not running yet, it shouldn't get a response.
+	req := "GET /ping HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+	if _, err := conn2.Write([]byte(req)); err != nil {
+		t.Fatalf("failed to write to connection 2: %v", err)
+	}
+
+	// Try to read response from connection 2 with a short timeout.
+	// It should fail with timeout error because the handler hasn't run.
+	_ = conn2.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	buf := make([]byte, 512)
+	_, err = conn2.Read(buf)
+	if err == nil {
+		t.Fatal("expected connection 2 to block because of concurrency limit")
+	}
+	var netErr net.Error
+	if !errors.As(err, &netErr) || !netErr.Timeout() {
+		t.Fatalf("expected timeout error on connection 2, got %v", err)
+	}
+
+	// Now close connection 1, which frees the semaphore slot
+	conn1.Close()
+
+	// Now connection 2's handler should be able to run and write response.
+	// Let's reset deadline and read.
+	_ = conn2.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, err := conn2.Read(buf)
+	if err != nil {
+		t.Fatalf("failed to read response from connection 2 after connection 1 closed: %v", err)
+	}
+	res := string(buf[:n])
+	if !strings.Contains(res, "HTTP/1.1 200 OK") {
+		t.Fatalf("unexpected response from connection 2: %s", res)
 	}
 }

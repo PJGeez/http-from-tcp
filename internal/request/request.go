@@ -6,6 +6,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type Request struct {
@@ -34,10 +35,23 @@ const (
 const bufferSize = 8
 const crlf = "\r\n"
 
+var requestBufferPool = sync.Pool{
+	New: func() interface{} {
+		return make([]byte, 4096)
+	},
+}
+
 func RequestFromReader(reader io.Reader) (*Request, error) {
-	// Start with a small buffer. This tests that our parser can handle chunks
-	// split across arbitrary boundaries
-	buf := make([]byte, bufferSize)
+	// Retrieve buffer from sync.Pool
+	pooledBuf := requestBufferPool.Get().([]byte)
+	defer func() {
+		// Recycle only standard-capacity buffers to prevent memory growth
+		if len(pooledBuf) == 4096 {
+			requestBufferPool.Put(pooledBuf)
+		}
+	}()
+
+	buf := pooledBuf
 	readToIndex := 0 // Tracks how many bytes are currently in the buffer
 	r := &Request{
 		state:   requestStateInitialized,

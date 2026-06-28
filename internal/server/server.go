@@ -18,6 +18,7 @@ type Server struct {
 	listener net.Listener
 	isClosed atomic.Bool
 	router   *router.Router
+	sem      chan struct{} // semaphore channel to bound concurrent connections
 }
 
 type HandlerError struct {
@@ -55,6 +56,7 @@ func Serve(port int, r *router.Router) (*Server, error) {
 	s := &Server{
 		listener: listener,
 		router:   r,
+		sem:      make(chan struct{}, 1000), // Bound concurrent handler routines to 1000
 	}
 
 	go s.listen()
@@ -80,7 +82,13 @@ func (s *Server) listen() {
 			continue
 		}
 
-		go s.handle(conn)
+		// Acquire slot. Blocks if concurrency limit is reached.
+		s.sem <- struct{}{}
+
+		go func(c net.Conn) {
+			defer func() { <-s.sem }() // Release slot
+			s.handle(c)
+		}(conn)
 	}
 }
 
