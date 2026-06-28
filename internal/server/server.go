@@ -9,7 +9,9 @@ import (
 	"io"
 	"log"
 	"net"
+	"strings"
 	"sync/atomic"
+	"time"
 )
 
 type Server struct {
@@ -86,47 +88,73 @@ func (s *Server) listen() {
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 
-	req, err := request.RequestFromReader(conn)
-	if err != nil {
-		errVal := HandlerError {
-			StatusCode: response.StatusBadRequest,
-			Message: "Bad Request\n",
+	for {
+		// Set read deadline to close idle persistent connections
+		if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			log.Printf("Error setting read deadline: %v", err)
+			break
 		}
 
-		_ = errVal.Write(conn)
-
-		return
-	}
-
-	writer := response.NewWriter(conn)
-	handler, params := s.router.Match(req.RequestLine.Method, req.RequestLine.RequestTarget)
-	if handler == nil {
-		errVal := HandlerError {
-			StatusCode: 404,
-			Message: "Not Found\n",
-		}
-		_ = errVal.Write(conn)
-		return
-	}
-
-	req.Params = params
-
-	handlerErr := handler(req, writer)
-
-	if handlerErr != nil {
-		if !writer.HasStarted() {
-			var hErr HandlerError
-
-			if errors.As(handlerErr, &hErr) {
-				_ = hErr.Write(conn)
-			} else {
-				internalErr := HandlerError {
-					StatusCode: response.StatusInternalServerError,
-					Message: handlerErr.Error(),
-				}
-				_ = internalErr.Write(conn)
+		req, err := request.RequestFromReader(conn)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
 			}
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Timeout() {
+				break // Connection timed out waiting for the next request
+			}
+
+			errVal := HandlerError {
+				StatusCode: response.StatusBadRequest,
+				Message: "Bad Request\n",
+			}
+			_ = errVal.Write(conn)
+			break
 		}
-		return
+
+		// Clear read deadline during request processing
+		if err := conn.SetReadDeadline(time.Time{}); err != nil {
+			log.Printf("Error clearing read deadline: %v", err)
+			break
+		}
+
+		writer := response.NewWriter(conn)
+		handler, params := s.router.Match(req.RequestLine.Method, req.RequestLine.RequestTarget)
+		if handler == nil {
+			errVal := HandlerError {
+				StatusCode: 404,
+				Message: "Not Found\n",
+			}
+			_ = errVal.Write(conn)
+			break
+		}
+
+		req.Params = params
+
+		handlerErr := handler(req, writer)
+
+		if handlerErr != nil {
+			if !writer.HasStarted() {
+				var hErr HandlerError
+
+				if errors.As(handlerErr, &hErr) {
+					_ = hErr.Write(conn)
+				} else {
+					internalErr := HandlerError {
+						StatusCode: response.StatusInternalServerError,
+						Message: handlerErr.Error(),
+					}
+					_ = internalErr.Write(conn)
+				}
+			}
+			break
+		}
+
+		// Close connection if the client requested it
+		connectionHeader := req.Headers.Get("Connection")
+		if strings.ToLower(connectionHeader) == "close" {
+			break
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"httpfromtcp/internal/headers"
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
 	"httpfromtcp/internal/router"
@@ -14,10 +15,19 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 )
 
 const port = 42069
+
+func determineConnection(req *request.Request, h headers.Headers) {
+	if strings.ToLower(req.Headers.Get("Connection")) == "close" {
+		h.Set("Connection", "close")
+	} else {
+		h.Set("Connection", "keep-alive")
+	}
+}
 
 func main() {
 	r := router.NewRouter()
@@ -35,6 +45,7 @@ func main() {
 			return err
 		}
 		h := response.GetDefaultHeader(len(body))
+		determineConnection(req, h)
 		h.Set("Content-Type", "video/mp4")
 		if err := w.WriteHeaders(h); err != nil {
 			return err
@@ -63,6 +74,7 @@ func main() {
 
 		h := response.GetDefaultHeader(0)
 		delete(h, "content-length")
+		determineConnection(req, h)
 		h.Set("Transfer-Encoding", "chunked")
 		h.Set("Trailer", "X-Content-SHA256, X-Content-Length")
 		contentType := resp.Header.Get("Content-Type")
@@ -127,6 +139,7 @@ func main() {
 			return err
 		}
 		h := response.GetDefaultHeader(len(body))
+		determineConnection(req, h)
 		h.Set("Content-Type", "text/html")
 		if err := w.WriteHeaders(h); err != nil {
 			return err
@@ -155,6 +168,7 @@ func main() {
 			return err
 		}
 		h := response.GetDefaultHeader(len(body))
+		determineConnection(req, h)
 		h.Set("Content-Type", "text/html")
 		if err := w.WriteHeaders(h); err != nil {
 			return err
@@ -183,6 +197,7 @@ func main() {
 			return err
 		}
 		h := response.GetDefaultHeader(len(body))
+		determineConnection(req, h)
 		h.Set("Content-Type", "text/html")
 		if err := w.WriteHeaders(h); err != nil {
 			return err

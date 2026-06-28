@@ -160,6 +160,14 @@ This progress log tracks the learning steps, milestones, and architectural decis
   - Decoupled server handlers out of the core network socket loop in `server.go`, using clean routing lookups and mapping standard 404 response cases.
   - Setup routing packages under `internal/router` with solid test validation covering static, dynamic, and method checking cases.
 
+### 20. HTTP/1.1 Keep-Alive (Persistent Connections) & Connection Timeouts
+- **Goal:** Enable connections persistence over TCP sockets, allowing sequential requests from the same socket with proper idle timeouts.
+- **Key Learning:**
+  - Added connection parsing loops in `server.go` to handle requests sequentially on the same open TCP socket.
+  - Implemented 5-second connection idle timeouts using `net.Conn.SetReadDeadline` to prevent inactive socket leaks.
+  - Added checks to immediately disconnect clients that request termination via `Connection: close`.
+  - Created robust server-side integration tests validating Keep-Alive streaming and correct disconnect logic.
+
 ---
 
 ## Essential Commands Reference
