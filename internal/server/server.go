@@ -148,6 +148,14 @@ func (s *Server) Close() error {
 	return s.listener.Close()
 }
 
+func (s *Server) Addr() net.Addr {
+	return s.listener.Addr()
+}
+
+func (s *Server) SetSemaphoreChannel(ch chan struct{}) {
+	s.sem = ch
+}
+
 
 func (s *Server) listen() {
 	for {

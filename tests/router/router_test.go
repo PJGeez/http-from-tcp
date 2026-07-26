@@ -1,13 +1,15 @@
-package router
+package router_test
 
 import (
+	"testing"
+
 	"httpfromtcp/internal/request"
 	"httpfromtcp/internal/response"
-	"testing"
+	"httpfromtcp/internal/router"
 )
 
 func TestRouter(t *testing.T) {
-	r := NewRouter()
+	r := router.NewRouter()
 
 	dummyHandler := func(req *request.Request, w *response.Writer) error {
 		return nil
@@ -17,7 +19,6 @@ func TestRouter(t *testing.T) {
 	r.GET("/static/styles.css", dummyHandler)
 	r.GET("/httpbin/*filepath", dummyHandler)
 
-	// Test case 1: static match
 	h, params := r.Match("GET", "/static/styles.css")
 	if h == nil {
 		t.Fatal("expected to find static handler")
@@ -26,7 +27,6 @@ func TestRouter(t *testing.T) {
 		t.Fatalf("expected 0 params, got %d", len(params))
 	}
 
-	// Test case 2: parameter match
 	h, params = r.Match("GET", "/users/12345")
 	if h == nil {
 		t.Fatal("expected to find parameterized handler")
@@ -35,7 +35,6 @@ func TestRouter(t *testing.T) {
 		t.Fatalf("expected id to be 12345, got %s", params["id"])
 	}
 
-	// Test case 3: wildcard match
 	h, params = r.Match("GET", "/httpbin/stream/100")
 	if h == nil {
 		t.Fatal("expected to find wildcard handler")
@@ -44,13 +43,11 @@ func TestRouter(t *testing.T) {
 		t.Fatalf("expected filepath to be /stream/100, got %s", params["filepath"])
 	}
 
-	// Test case 4: non-existing path
 	h, _ = r.Match("GET", "/notfound")
 	if h != nil {
 		t.Fatal("expected nil handler for non-existing path")
 	}
 
-	// Test case 5: method mismatch
 	h, _ = r.Match("POST", "/static/styles.css")
 	if h != nil {
 		t.Fatal("expected nil handler for POST method mismatch")

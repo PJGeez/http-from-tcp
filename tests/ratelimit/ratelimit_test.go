@@ -1,17 +1,17 @@
-package ratelimit
+package ratelimit_test
 
 import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"httpfromtcp/internal/ratelimit"
 )
 
 func TestTokenBucket(t *testing.T) {
-	// Capacity 3, refill rate 10 tokens per second
-	tb := NewTokenBucket(3, 10)
+	tb := ratelimit.NewTokenBucket(3, 10)
 
-	// Consume 3 tokens
 	if !tb.Allow() {
 		t.Fatal("expected first request to be allowed")
 	}
@@ -22,12 +22,10 @@ func TestTokenBucket(t *testing.T) {
 		t.Fatal("expected third request to be allowed")
 	}
 
-	// 4th request should be blocked immediately (capacity is 3)
 	if tb.Allow() {
 		t.Fatal("expected 4th request to be blocked")
 	}
 
-	// Sleep for 100ms, should refill ~1 token
 	time.Sleep(105 * time.Millisecond)
 
 	if !tb.Allow() {
@@ -36,8 +34,7 @@ func TestTokenBucket(t *testing.T) {
 }
 
 func TestRateLimiterMiddleware(t *testing.T) {
-	// Create a rate limiter allowing 2 requests/sec with capacity 2
-	rl := NewRateLimiter(2, 2)
+	rl := ratelimit.NewRateLimiter(2, 2)
 
 	handlerCalled := 0
 	nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +44,6 @@ func TestRateLimiterMiddleware(t *testing.T) {
 
 	middleware := rl.Middleware(nextHandler)
 
-	// Send 2 requests from the same IP (RemoteAddr: "127.0.0.1:1234")
 	req1 := httptest.NewRequest("GET", "/", nil)
 	req1.RemoteAddr = "127.0.0.1:1234"
 	rec1 := httptest.NewRecorder()
@@ -66,7 +62,6 @@ func TestRateLimiterMiddleware(t *testing.T) {
 		t.Fatalf("expected status 200, got %d", rec2.Code)
 	}
 
-	// 3rd request should be rate limited
 	req3 := httptest.NewRequest("GET", "/", nil)
 	req3.RemoteAddr = "127.0.0.1:1234"
 	rec3 := httptest.NewRecorder()

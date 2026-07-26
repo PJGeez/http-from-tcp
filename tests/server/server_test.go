@@ -1,15 +1,17 @@
-package server
+package server_test
 
 import (
 	"crypto/tls"
 	"errors"
-	"httpfromtcp/internal/request"
-	"httpfromtcp/internal/response"
-	"httpfromtcp/internal/router"
 	"net"
 	"strings"
 	"testing"
 	"time"
+
+	"httpfromtcp/internal/request"
+	"httpfromtcp/internal/response"
+	"httpfromtcp/internal/router"
+	"httpfromtcp/internal/server"
 )
 
 func TestServerKeepAlive(t *testing.T) {
@@ -27,13 +29,13 @@ func TestServerKeepAlive(t *testing.T) {
 		return err
 	})
 
-	srv, err := Serve(0, r)
+	srv, err := server.Serve(0, r)
 	if err != nil {
 		t.Fatalf("failed to start server: %v", err)
 	}
 	defer srv.Close()
 
-	addr := srv.listener.Addr().String()
+	addr := srv.Addr().String()
 
 	conn, err := net.Dial("tcp", addr)
 	if err != nil {
@@ -60,7 +62,6 @@ func TestServerKeepAlive(t *testing.T) {
 		return string(res), nil
 	}
 
-	// Request 1: keep-alive
 	req1 := "GET /ping HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n"
 	if _, err := conn.Write([]byte(req1)); err != nil {
 		t.Fatalf("failed to send first request: %v", err)
@@ -74,7 +75,6 @@ func TestServerKeepAlive(t *testing.T) {
 		t.Fatalf("unexpected first response: %s", res1)
 	}
 
-	// Request 2: close
 	req2 := "GET /ping HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
 	if _, err := conn.Write([]byte(req2)); err != nil {
 		t.Fatalf("failed to send second request: %v", err)
@@ -88,7 +88,6 @@ func TestServerKeepAlive(t *testing.T) {
 		t.Fatalf("unexpected second response: %s", res2)
 	}
 
-	// Assert connection closed by server
 	_ = conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	buf := make([]byte, 1024)
 	_, err = conn.Read(buf)
@@ -111,40 +110,33 @@ func TestServerConcurrencyLimit(t *testing.T) {
 		return err
 	})
 
-	srv, err := Serve(0, r)
+	srv, err := server.Serve(0, r)
 	if err != nil {
 		t.Fatalf("failed to start server: %v", err)
 	}
 	defer srv.Close()
 
-	// Limit to 1 concurrent connection
-	srv.sem = make(chan struct{}, 1)
+	srv.SetSemaphoreChannel(make(chan struct{}, 1))
 
-	addr := srv.listener.Addr().String()
+	addr := srv.Addr().String()
 
-	// Connection 1
 	conn1, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatalf("failed to dial connection 1: %v", err)
 	}
 	defer conn1.Close()
 
-	// Connection 2 (this should connect at TCP level but its handler should block on semaphore)
 	conn2, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatalf("failed to dial connection 2: %v", err)
 	}
 	defer conn2.Close()
 
-	// Try writing request to connection 2.
-	// Since handler is not running yet, it shouldn't get a response.
 	req := "GET /ping HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
 	if _, err := conn2.Write([]byte(req)); err != nil {
 		t.Fatalf("failed to write to connection 2: %v", err)
 	}
 
-	// Try to read response from connection 2 with a short timeout.
-	// It should fail with timeout error because the handler hasn't run.
 	_ = conn2.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 	buf := make([]byte, 512)
 	_, err = conn2.Read(buf)
@@ -156,11 +148,8 @@ func TestServerConcurrencyLimit(t *testing.T) {
 		t.Fatalf("expected timeout error on connection 2, got %v", err)
 	}
 
-	// Now close connection 1, which frees the semaphore slot
 	conn1.Close()
 
-	// Now connection 2's handler should be able to run and write response.
-	// Let's reset deadline and read.
 	_ = conn2.SetReadDeadline(time.Now().Add(2 * time.Second))
 	n, err := conn2.Read(buf)
 	if err != nil {
@@ -187,13 +176,13 @@ func TestServerTLS(t *testing.T) {
 		return err
 	})
 
-	srv, err := ServeTLS(0, r, "", "")
+	srv, err := server.ServeTLS(0, r, "", "")
 	if err != nil {
 		t.Fatalf("failed to start TLS server: %v", err)
 	}
 	defer srv.Close()
 
-	addr := srv.listener.Addr().String()
+	addr := srv.Addr().String()
 
 	config := &tls.Config{InsecureSkipVerify: true}
 	conn, err := tls.Dial("tcp", addr, config)
