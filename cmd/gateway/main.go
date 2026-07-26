@@ -1,4 +1,4 @@
-package gateway
+package main
 
 import (
 	"fmt"
@@ -80,7 +80,8 @@ func main() {
 	//http server in the backgground go routine
 	go func() {
 		log.Printf("Starting HTTPS Fallback Gateway on TCP https://localhost%s\n", tcpPort)
-		if err := tcpServer.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+		//if err := tcpServer.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+		if err := tcpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Printf("HTTPS server error: %v\n", err)
 		}
 	}()
