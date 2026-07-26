@@ -1,11 +1,11 @@
 # Task List: Distributed Video Streaming Platform (HTTP/3 & GoFr Microservices)
 
-- [/] **Phase 1: HTTP/3 API Gateway (`feature/http3-gateway`)**
-  - [/] Initialize GoFr & HTTP/3 dependencies in `go.mod`
-  - [ ] Create HTTP/3 & TLS server gateway in `cmd/gateway/`
-  - [ ] Implement Token Bucket Rate Limiting middleware
-  - [ ] Build interactive HTML5 HLS Video Player web dashboard (`cmd/gateway/static/index.html`)
-  - [ ] Commit changes and update `documents/progress.md`
+- [x] **Phase 1: HTTP/3 API Gateway (`feature/http3-gateway`)**
+  - [x] Initialize GoFr & HTTP/3 dependencies in `go.mod`
+  - [x] Create HTTP/3 & TLS server gateway in `cmd/gateway/`
+  - [x] Implement Token Bucket Rate Limiting middleware
+  - [x] Build interactive HTML5 HLS Video Player web dashboard (`cmd/gateway/static/index.html`)
+  - [x] Commit changes and update `documents/progress.md`
 
 - [ ] **Phase 2: Video Ingestion Service (`feature/upload-service`)**
   - [ ] Create GoFr REST microservice `cmd/upload_service/`

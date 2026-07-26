@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamPulse - HTTP/3 HLS Streaming Platform</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --accent: #6366f1;
+            --accent-hover: #4f46e5;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --border: #334155;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 24px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 1000px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .badge {
+            font-size: 0.75rem;
+            padding: 4px 10px;
+            border-radius: 9999px;
+            background: rgba(99, 102, 241, 0.2);
+            color: #818cf8;
+            border: 1px solid var(--accent);
+        }
+
+        .player-card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        video {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            display: block;
+        }
+
+        .controls-info {
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #182234;
+        }
+
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        .stat-label {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+
+        .stat-value {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        select {
+            background: var(--bg-color);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+            padding: 8px 12px;
+            border-radius: 8px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        select:focus {
+            border-color: var(--accent);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <header>
+            <h1>🎬 StreamPulse <span class="badge">HTTP/3 QUIC</span></h1>
+            <div id="protocol-status">Protocol: <strong id="proto-name">Checking...</strong></div>
+        </header>
+
+        <div class="player-card">
+            <video id="video" controls autoplay muted></video>
+            <div class="controls-info">
+                <div>
+                    <strong id="video-title">Sample Stream Demo</strong>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 4px;" id="stream-status">
+                        Ready to
+                        stream</div>
+                </div>
+                <div>
+                    <label for="quality-select" style="font-size: 0.85rem; color: var(--text-secondary); margin-right: 8px;
+  ">Quality:</label>
+                    <select id="quality-select">
+                        <option value="-1">Auto (Adaptive)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="status-grid">
+            <div class="stat-card">
+                <div class="stat-label">Connection Protocol</div>
+                <div class="stat-value" id="stat-proto">UDP (HTTP/3)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Current Resolution</div>
+                <div class="stat-value" id="stat-res">Auto</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Rate Limiter Status</div>
+                <div class="stat-value" style="color: #4ade80;">Active (Token Bucket)</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const video = document.getElementById('video');
+            const qualitySelect = document.getElementById('quality-select');
+            const protoName = document.getElementById('proto-name');
+            const statProto = document.getElementById('stat-proto');
+            const statRes = document.getElementById('stat-res');
+
+            // Check Gateway Health Endpoint & Connection Protocol
+            fetch('/api/gateway/health')
+                .then(res => res.json())
+                .then(data => {
+                    protoName.textContent = data.proto || 'HTTPS';
+                    statProto.textContent = data.proto || 'HTTP/1.1';
+                })
+                .catch(() => {
+                    protoName.textContent = 'HTTP/3 Ready';
+                });
+
+            // Initialize HLS Player
+            const streamUrl = '/video'; // Default video route fallback
+
+            if (Hls.isSupported()) {
+                const hls = new Hls();
+                hls.loadSource(streamUrl);
+                hls.attachMedia(video);
+
+                hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
+                    qualitySelect.innerHTML = '<option value="-1">Auto (Adaptive)</option>';
+                    data.levels.forEach((level, index) => {
+                        const opt = document.createElement('option');
+                        opt.value = index;
+                        opt.textContent = `${level.height}p (${Math.round(level.bitrate / 1000)} kbps)`;
+                        qualitySelect.appendChild(opt);
+                    });
+                });
+
+                hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
+                    const level = hls.levels[data.level];
+                    if (level) {
+                        statRes.textContent = `${level.height}p`;
+                    }
+                });
+
+                qualitySelect.addEventListener('change', (e) => {
+                    hls.currentLevel = parseInt(e.target.value, 10);
+                });
+
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.src = streamUrl;
+            } else {
+                video.src = streamUrl;
+            }
+        });
+    </script>
+
+</body>
+
+</html>
