@@ -299,3 +299,13 @@ go run ./cmd/udpsender
   - **Thread-Safe Event Bus (`internal/pubsub/pubsub.go`):** Implemented lightweight in-memory event broker supporting topic subscriptions and async event publishing (`video.upload.queued`).
   - **Streaming REST Ingestion (`cmd/upload_service/main.go`):** Built `POST /api/videos/upload` handling `multipart/form-data` uploads up to 500MB, streaming payload directly into `assets/raw/` to prevent memory bottlenecks.
   - **Upload Test Suite (`tests/upload/upload_test.go`):** Wrote unit & integration tests verifying HTTP multipart parsing, event publishing, and file creation.
+
+---
+
+### 26. Phase 3: Background Transcoding Worker & Storage Abstraction (`feature/transcoder-worker`)
+- **Goal:** Implement the background transcoding worker running on port 8082, automated FFmpeg multi-bitrate HLS segmentation, poster thumbnail extraction, and media asset storage abstraction.
+- **Key Milestones Achieved:**
+  - **Storage Abstraction Layer (`internal/storage/storage.go`):** Created centralized storage manager handling path mappings and directory structures for `assets/raw/`, `assets/hls/{id}/`, and `assets/thumbnails/`.
+  - **FFmpeg Transcoding Pipeline (`internal/ffmpeg/ffmpeg.go`):** Automated sub-process pipeline extracting 1sec poster thumbnails and generating 1080p, 720p, 480p HLS playlists (`index.m3u8` & `.ts` segments) plus master manifest (`master.m3u8`).
+  - **Worker Service (`cmd/transcoder_worker/main.go`):** Built event-driven worker consuming `video.upload.queued` jobs and emitting `video.transcoded.success` events upon completion.
+  - **Transcoder Test Suite (`tests/transcoder/transcoder_test.go`):** Built unit/integration tests verifying storage pathing, playlist manifest formatting, and worker event flows.

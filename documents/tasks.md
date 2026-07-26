@@ -14,12 +14,12 @@
   - [x] Write unit/integration tests
   - [x] Commit changes and update `documents/progress.md`
 
-- [ ] **Phase 3: Background Transcoding Worker (`feature/transcoder-worker`)**
-  - [ ] Create GoFr worker service `cmd/transcoder_worker/`
-  - [ ] Implement FFmpeg pipeline (Poster image extraction + 1080p/720p/480p HLS segments)
-  - [ ] Implement event handler consuming `video.upload.queued` and emitting `video.transcoded.success`
-  - [ ] Implement storage abstraction layer
-  - [ ] Commit changes and update `documents/progress.md`
+- [x] **Phase 3: Background Transcoding Worker (`feature/transcoder-worker`)**
+  - [x] Create GoFr worker service `cmd/transcoder_worker/`
+  - [x] Implement FFmpeg pipeline (Poster image extraction + 1080p/720p/480p HLS segments)
+  - [x] Implement event handler consuming `video.upload.queued` and emitting `video.transcoded.success`
+  - [x] Implement storage abstraction layer
+  - [x] Commit changes and update `documents/progress.md`
 
 - [ ] **Phase 4: HLS Adaptive Streaming & Caching Service (`feature/hls-streaming`)**
   - [ ] Create GoFr microservice `cmd/stream_service/`
