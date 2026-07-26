@@ -279,3 +279,14 @@ nc -u -l 42069
 go run ./cmd/udpsender
 ```
   * **What it does:** Runs the UDP sender client, prompting you with a `>` to input messages that are instantly sent over UDP.
+
+---
+
+### 24. Phase 1: HTTP/3 API Gateway & HLS Web Player Dashboard (`feature/http3-gateway`)
+- **Goal:** Evolve custom Go HTTP infrastructure into a production-grade API Gateway supporting HTTP/3 (QUIC), HTTPS fallback, Token Bucket rate limiting, and an HTML5 HLS video player web dashboard.
+- **Key Milestones Achieved:**
+  - **Self-Signed TLS/QUIC Certificate Generator (`internal/cert/cert.go`):** Automated ECDSA P-256 TLS 1.3/QUIC certificate creation supporting ALPN protocol negotiation (`h3`, `h3-29`, `http/1.1`).
+  - **Token Bucket Rate Limiting Middleware (`internal/ratelimit/ratelimit.go`):** Implemented in-memory Token Bucket rate limiter enforcing per-IP burst thresholds (`capacity: 20`, `refillRate: 10/s`) with non-blocking $O(1)$ timestamp tracking and automatic background cleanup.
+  - **HTTP/3 (QUIC) & HTTPS Dual Engine (`cmd/gateway/main.go`):** Built API Gateway running `http3.Server` on UDP `:8443` alongside standard HTTPS server on TCP `:8080`. Injected `Alt-Svc: h3=":8443"; ma=86400` headers on all responses for seamless client protocol negotiation.
+  - **Interactive HLS Web Player Dashboard (`cmd/gateway/static/index.html`):** Developed a sleek, dark-mode HLS video player dashboard equipped with adaptive quality selection, connection protocol telemetry, and rate limit status monitoring.
+  - **Centralized Test Suite (`tests/`):** Reorganized all unit and integration test suites under the dedicated `tests/` directory (`tests/gateway/`, `tests/headers/`, `tests/ratelimit/`, `tests/request/`, `tests/router/`, `tests/server/`) using Testify (`github.com/stretchr/testify`), achieving 100% test pass rates across all packages.
