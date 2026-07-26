@@ -7,12 +7,12 @@
   - [x] Build interactive HTML5 HLS Video Player web dashboard (`cmd/gateway/static/index.html`)
   - [x] Commit changes and update `documents/progress.md`
 
-- [ ] **Phase 2: Video Ingestion Service (`feature/upload-service`)**
-  - [ ] Create GoFr REST microservice `cmd/upload_service/`
-  - [ ] Implement streaming `POST /api/videos/upload` multipart file ingestion to `assets/raw/`
-  - [ ] Implement PubSub event publishing (`video.upload.queued`)
-  - [ ] Write unit/integration tests
-  - [ ] Commit changes and update `documents/progress.md`
+- [x] **Phase 2: Video Ingestion Service (`feature/upload-service`)**
+  - [x] Create GoFr REST microservice `cmd/upload_service/`
+  - [x] Implement streaming `POST /api/videos/upload` multipart file ingestion to `assets/raw/`
+  - [x] Implement PubSub event publishing (`video.upload.queued`)
+  - [x] Write unit/integration tests
+  - [x] Commit changes and update `documents/progress.md`
 
 - [ ] **Phase 3: Background Transcoding Worker (`feature/transcoder-worker`)**
   - [ ] Create GoFr worker service `cmd/transcoder_worker/`

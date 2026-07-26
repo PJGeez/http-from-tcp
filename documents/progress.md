@@ -290,3 +290,12 @@ go run ./cmd/udpsender
   - **HTTP/3 (QUIC) & HTTPS Dual Engine (`cmd/gateway/main.go`):** Built API Gateway running `http3.Server` on UDP `:8443` alongside standard HTTPS server on TCP `:8080`. Injected `Alt-Svc: h3=":8443"; ma=86400` headers on all responses for seamless client protocol negotiation.
   - **Interactive HLS Web Player Dashboard (`cmd/gateway/static/index.html`):** Developed a sleek, dark-mode HLS video player dashboard equipped with adaptive quality selection, connection protocol telemetry, and rate limit status monitoring.
   - **Centralized Test Suite (`tests/`):** Reorganized all unit and integration test suites under the dedicated `tests/` directory (`tests/gateway/`, `tests/headers/`, `tests/ratelimit/`, `tests/request/`, `tests/router/`, `tests/server/`) using Testify (`github.com/stretchr/testify`), achieving 100% test pass rates across all packages.
+
+---
+
+### 25. Phase 2: Video Ingestion Microservice & Event Bus (`feature/upload-service`)
+- **Goal:** Implement the REST video upload ingestion microservice running on port 8081 with zero-RAM-saturation disk streaming and async PubSub event emission.
+- **Key Milestones Achieved:**
+  - **Thread-Safe Event Bus (`internal/pubsub/pubsub.go`):** Implemented lightweight in-memory event broker supporting topic subscriptions and async event publishing (`video.upload.queued`).
+  - **Streaming REST Ingestion (`cmd/upload_service/main.go`):** Built `POST /api/videos/upload` handling `multipart/form-data` uploads up to 500MB, streaming payload directly into `assets/raw/` to prevent memory bottlenecks.
+  - **Upload Test Suite (`tests/upload/upload_test.go`):** Wrote unit & integration tests verifying HTTP multipart parsing, event publishing, and file creation.
