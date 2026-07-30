@@ -21,12 +21,12 @@
   - [x] Implement storage abstraction layer
   - [x] Commit changes and update `documents/progress.md`
 
-- [ ] **Phase 4: HLS Adaptive Streaming & Caching Service (`feature/hls-streaming`)**
-  - [ ] Create GoFr microservice `cmd/stream_service/`
-  - [ ] Implement HLS routes serving `.m3u8` master/child playlists and `.ts` media segments with HTTP Range headers
-  - [ ] Integrate Redis caching for `.m3u8` playlists to minimize disk I/O
-  - [ ] Write streaming tests
-  - [ ] Commit changes and update `documents/progress.md`
+- [x] **Phase 4: HLS Adaptive Streaming & Caching Service (`feature/hls-streaming`)**
+  - [x] Create GoFr microservice `cmd/stream_service/`
+  - [x] Implement HLS routes serving `.m3u8` master/child playlists and `.ts` media segments with HTTP Range headers
+  - [x] Integrate Redis caching for `.m3u8` playlists to minimize disk I/O
+  - [x] Write streaming tests
+  - [x] Commit changes and update `documents/progress.md`
 
 - [ ] **Phase 5: Analytics & Recommendation Service + Containerization (`feature/analytics-recommendations`)**
   - [ ] Create GoFr microservice `cmd/analytics_service/` with PostgreSQL/SQLite datastore

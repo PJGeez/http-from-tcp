@@ -309,3 +309,12 @@ go run ./cmd/udpsender
   - **FFmpeg Transcoding Pipeline (`internal/ffmpeg/ffmpeg.go`):** Automated sub-process pipeline extracting 1sec poster thumbnails and generating 1080p, 720p, 480p HLS playlists (`index.m3u8` & `.ts` segments) plus master manifest (`master.m3u8`).
   - **Worker Service (`cmd/transcoder_worker/main.go`):** Built event-driven worker consuming `video.upload.queued` jobs and emitting `video.transcoded.success` events upon completion.
   - **Transcoder Test Suite (`tests/transcoder/transcoder_test.go`):** Built unit/integration tests verifying storage pathing, playlist manifest formatting, and worker event flows.
+
+---
+
+### 27. Phase 4: HLS Adaptive Streaming & Manifest Caching (`feature/hls-streaming`)
+- **Goal:** Implement the REST HLS adaptive streaming microservice running on port 8083 with in-memory TTL manifest caching and HTTP Byte-Range seeking support.
+- **Key Milestones Achieved:**
+  - **In-Memory & Redis-Compatible Cache Manager (`internal/cache/cache.go`):** Thread-safe TTL cache manager caching hot `.m3u8` playlists to achieve low-latency manifest serving and zero-disk-IO manifest reads.
+  - **HLS Streaming Service (`cmd/stream_service/main.go`):** REST service serving master playlists (`/stream/{id}/master.m3u8`), variant playlists (`/stream/{id}/{res}/index.m3u8`), and `.ts` media segments (`/stream/{id}/{res}/{segment}`) with HTTP Range header support (`206 Partial Content`) and CORS headers.
+  - **Stream Test Suite (`tests/stream/stream_test.go`):** Built unit & integration tests verifying cache misses vs hits, HLS content types, CORS headers, and Range request chunk seeking.
