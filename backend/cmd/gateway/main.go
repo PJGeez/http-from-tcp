@@ -81,6 +81,9 @@ func main() {
 	// 3. Serve Netflix-Style Frontend Application (frontend/)
 	staticDir := "frontend"
 	if _, err := os.Stat(staticDir); os.IsNotExist(err) {
+		staticDir = filepath.Join("..", "frontend")
+	}
+	if _, err := os.Stat(staticDir); os.IsNotExist(err) {
 		staticDir = filepath.Join("cmd", "gateway", "static")
 	}
 	fileServer := http.FileServer(http.Dir(staticDir))
