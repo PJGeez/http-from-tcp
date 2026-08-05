@@ -1,0 +1,142 @@
+openapi: 3.0.3
+info:
+  title: StreamPulse Distributed Video Streaming Platform API
+  description: Event-driven microservices platform for video ingestion, FFmpeg HLS adaptive transcoding, manifest caching, and analytics telemetry.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000
+    description: Unified API Gateway (TCP :8080 mapped to :8000 / UDP :8443)
+  - url: http://localhost:8081
+    description: Video Ingestion Upload Service
+  - url: http://localhost:8083
+    description: HLS Adaptive Streaming Service
+  - url: http://localhost:8084
+    description: Analytics & Recommendation Service
+
+paths:
+  /api/videos/upload:
+    post:
+      summary: Ingest MP4 Video Stream
+      description: Uploads MP4 video file up to 500MB directly to disk and dispatches `video.upload.queued` event.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Video ingested successfully and queued for HLS transcoding.
+          content:
+            application/json:
+              example:
+                video_id: "vid_44c5d61cbb19c266"
+                filename: "sample.mp4"
+                status: "queued"
+
+  /stream/{id}/master.m3u8:
+    get:
+      summary: Get HLS Master Playlist
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: HLS Master Playlist manifest.
+          headers:
+            X-Cache-Status:
+              schema:
+                type: string
+                example: "HIT"
+
+  /stream/{id}/{res}/index.m3u8:
+    get:
+      summary: Get Variant Playlist (1080p, 720p, 480p)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: res
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [1080p, 720p, 480p]
+      responses:
+        '200':
+          description: Variant HLS playlist manifest.
+
+  /stream/{id}/{res}/{segment}:
+    get:
+      summary: Get Media Segment (.ts Chunk)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: res
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: segment
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '206':
+          description: Partial Content (Range byte seeking support).
+
+  /api/analytics/watch-progress:
+    post:
+      summary: Record Watch Progress Heartbeat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                video_id:
+                  type: string
+                user_id:
+                  type: string
+                watch_time_seconds:
+                  type: number
+                duration_seconds:
+                  type: number
+      responses:
+        '200':
+          description: Telemetry heartbeat recorded.
+
+  /api/recommendations:
+    get:
+      summary: Query Recommended Video Streams
+      responses:
+        '200':
+          description: List of ranked video recommendations.
+
+  /api/gateway/health:
+    get:
+      summary: API Gateway Health Status
+      responses:
+        '200':
+          description: Gateway status & transport metadata.
+
+  /metrics:
+    get:
+      summary: Prometheus Metrics Exposition
+      responses:
+        '200':
+          description: OpenMetrics text format.

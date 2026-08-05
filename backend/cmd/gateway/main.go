@@ -78,18 +78,48 @@ func main() {
 		http.ServeFile(w, r, relPath[1:])
 	})
 
-	// 3. Serve Netflix-Style Frontend Application (frontend/)
-	staticDir := "frontend"
+	// 3. Swagger OpenAPI 3.0 Documentation & Interactive UI
+	mux.HandleFunc("/swagger.yaml", func(w http.ResponseWriter, r *http.Request) {
+		swaggerPath := filepath.Join("api", "swagger.yaml")
+		if _, err := os.Stat(swaggerPath); os.IsNotExist(err) {
+			swaggerPath = filepath.Join("..", "backend", "api", "swagger.yaml")
+		}
+		http.ServeFile(w, r, swaggerPath)
+	})
+
+	mux.HandleFunc("/swagger/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!DOCTYPE html>
+<html>
+<head>
+  <title>StreamPulse API Documentation (Swagger)</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@4.15.5/swagger-ui.css" />
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@4.15.5/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({
+      url: '/swagger.yaml',
+      dom_id: '#swagger-ui',
+    });
+  </script>
+</body>
+</html>`))
+	})
+
+	// 4. Serve React TypeScript Production Frontend (frontend/dist)
+	staticDir := filepath.Join("..", "frontend", "dist")
 	if _, err := os.Stat(staticDir); os.IsNotExist(err) {
-		staticDir = filepath.Join("..", "frontend")
+		staticDir = filepath.Join("frontend", "dist")
 	}
 	if _, err := os.Stat(staticDir); os.IsNotExist(err) {
-		staticDir = filepath.Join("cmd", "gateway", "static")
+		staticDir = "frontend"
 	}
 	fileServer := http.FileServer(http.Dir(staticDir))
 	mux.Handle("/", fileServer)
 
-	// 4. Prometheus Metrics Exporter & Health Check
+	// 5. Prometheus Metrics Exporter & Health Check
 	mux.HandleFunc("/metrics", metrics.DefaultStore.PrometheusHandler("gateway"))
 	mux.HandleFunc("/api/gateway/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

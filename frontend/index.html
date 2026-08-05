@@ -1,110 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>StreamPulse - Netflix-Style HTTP/3 Video Platform</title>
-    <link rel="stylesheet" href="/css/styles.css">
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-</head>
-<body>
-
-    <!-- Netflix-Style Navigation Bar -->
-    <nav class="navbar">
-        <a href="#" class="brand">
-            <span class="brand-logo">STREAMPULSE</span>
-            <span class="brand-badge">HTTP/3 QUIC</span>
-        </a>
-        <ul class="nav-menu">
-            <li><a class="nav-link active" href="#">Home</a></li>
-            <li><a class="nav-link" href="#trending">Trending</a></li>
-            <li><a class="nav-link" href="#catalog">Catalog</a></li>
-            <li><a class="nav-link" href="/metrics" target="_blank">Prometheus Metrics</a></li>
-        </ul>
-        <div class="nav-actions">
-            <button class="btn btn-secondary" id="quick-upload-hero">⚡ Quick Upload (vim.mp4)</button>
-            <button class="btn btn-red" id="open-upload-btn">➕ Upload Video</button>
-        </div>
-    </nav>
-
-    <!-- Netflix-Style Hero Banner -->
-    <section class="hero" style="background-image: url('/assets/thumbnails/hero.jpg');">
-        <div class="hero-overlay"></div>
-        <div class="hero-content">
-            <div class="hero-meta">
-                <span>99% Match</span>
-                <span class="hero-meta-item">2026</span>
-                <span class="hero-meta-item">4K Ultra HD</span>
-                <span class="hero-meta-item">HTTP/3</span>
-            </div>
-            <h1 class="hero-title">PROJECT: KRONOS</h1>
-            <p class="hero-description">
-                Experience ultra-low latency, adaptive HLS multi-bitrate streaming powered by GoFr event-driven microservices, QUIC UDP transport, and automated FFmpeg transcoding.
-            </p>
-            <div class="hero-buttons">
-                <button class="btn btn-primary" id="play-hero-btn">▶ Play Stream</button>
-                <button class="btn btn-secondary" onclick="alert('StreamPulse Architecture: Gateway (:8000), Upload (:8081), Transcoder (:8082), HLS Stream (:8083), Analytics (:8084)')">ℹ️ Architecture Info</button>
-            </div>
-        </div>
-    </section>
-
-    <!-- Content Catalog Rows -->
-    <main class="content-section">
-        <section id="trending">
-            <h2 class="row-title">🔥 Trending Now & Recommended Streams</h2>
-            <div class="video-grid" id="trending-grid">
-                <!-- Video cards rendered by app.js -->
-            </div>
-        </section>
-    </main>
-
-    <!-- HLS Video Player Modal -->
-    <div class="modal-backdrop" id="player-modal">
-        <div class="player-container">
-            <div class="player-header">
-                <div>
-                    <h3 id="player-title" style="margin: 0; font-size: 1.1rem;">Stream Title</h3>
-                    <div id="player-status" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Connecting to HLS Stream...</div>
-                </div>
-                <button class="close-btn" id="close-player">&times;</button>
-            </div>
-
-            <video id="main-video" class="video-player" controls autoplay></video>
-
-            <div class="player-status-bar">
-                <div>Transport: <strong style="color: var(--accent-blue);">HTTP/3 QUIC / TLS 1.3</strong></div>
-                <div>
-                    <label style="margin-right: 6px; color: var(--text-muted);">Resolution:</label>
-                    <select id="player-quality">
-                        <option value="-1">Auto (Adaptive)</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Video Upload Modal -->
-    <div class="modal-backdrop" id="upload-modal">
-        <div class="upload-modal">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0; font-size: 1.2rem;">📥 Ingest New Video Stream</h3>
-                <button class="close-btn" id="close-upload">&times;</button>
-            </div>
-
-            <div class="dropzone" id="dropzone">
-                <div style="font-size: 2.5rem; margin-bottom: 8px;">📁</div>
-                <div style="font-weight: 700; margin-bottom: 4px;">Click or Drag & Drop MP4 Video File</div>
-                <div style="font-size: 0.8rem; color: var(--text-muted);">Supports file sizes up to 500MB</div>
-                <input type="file" id="file-input" accept="video/mp4" style="display: none;">
-            </div>
-
-            <div id="upload-status" style="font-size: 0.85rem; min-height: 20px;"></div>
-            <div class="progress-container"><div class="progress-bar" id="upload-progress-bar"></div></div>
-        </div>
-    </div>
-
-    <script src="/js/api.js"></script>
-    <script src="/js/player.js"></script>
-    <script src="/js/app.js"></script>
-</body>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

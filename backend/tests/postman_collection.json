@@ -1,0 +1,85 @@
+{
+	"info": {
+		"_postman_id": "c1f7a28b-9e4a-4c28-98e3-87a11d234567",
+		"name": "StreamPulse Microservices E2E Suite",
+		"description": "Postman API Test Collection for Gateway, Upload, Transcoder, Streaming, and Analytics microservices.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "1. Gateway Health Check",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8000/api/gateway/health",
+					"protocol": "http",
+					"host": ["localhost"],
+					"port": "8000",
+					"path": ["api", "gateway", "health"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "2. Upload Service Health",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8081/health",
+					"protocol": "http",
+					"host": ["localhost"],
+					"port": "8081",
+					"path": ["health"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "3. Transcoder Worker Health",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8082/health",
+					"protocol": "http",
+					"host": ["localhost"],
+					"port": "8082",
+					"path": ["health"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "4. Streaming Master Playlist",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8083/stream/sample_demo/master.m3u8",
+					"protocol": "http",
+					"host": ["localhost"],
+					"port": "8083",
+					"path": ["stream", "sample_demo", "master.m3u8"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "5. Analytics Recommendations",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "http://localhost:8084/api/recommendations",
+					"protocol": "http",
+					"host": ["localhost"],
+					"port": "8084",
+					"path": ["api", "recommendations"]
+				}
+			},
+			"response": []
+		}
+	]
+}
