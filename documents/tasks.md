@@ -28,10 +28,10 @@
   - [x] Write streaming tests
   - [x] Commit changes and update `documents/progress.md`
 
-- [ ] **Phase 5: Analytics & Recommendation Service + Containerization (`feature/analytics-recommendations`)**
-  - [ ] Create GoFr microservice `cmd/analytics_service/` with PostgreSQL/SQLite datastore
-  - [ ] Implement watch progress heartbeat endpoint `POST /api/analytics/watch-progress`
-  - [ ] Implement recommendation & catalog query API `GET /api/recommendations`
-  - [ ] Update `docker-compose.yml` and microservices configuration
-  - [ ] Final integration testing and merge all feature branches into `main`
-  - [ ] Create final `walkthrough.md` artifact
+- [x] **Phase 5: Analytics & Recommendation Service + Containerization (`feature/analytics-recommendations`)**
+  - [x] Create GoFr microservice `cmd/analytics_service/` with PostgreSQL/SQLite datastore
+  - [x] Implement watch progress heartbeat endpoint `POST /api/analytics/watch-progress`
+  - [x] Implement recommendation & catalog query API `GET /api/recommendations`
+  - [x] Update `docker-compose.yml` and microservices configuration
+  - [x] Final integration testing and merge all feature branches into `main`
+  - [x] Create final `walkthrough.md` artifact

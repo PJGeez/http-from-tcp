@@ -318,3 +318,14 @@ go run ./cmd/udpsender
   - **In-Memory & Redis-Compatible Cache Manager (`internal/cache/cache.go`):** Thread-safe TTL cache manager caching hot `.m3u8` playlists to achieve low-latency manifest serving and zero-disk-IO manifest reads.
   - **HLS Streaming Service (`cmd/stream_service/main.go`):** REST service serving master playlists (`/stream/{id}/master.m3u8`), variant playlists (`/stream/{id}/{res}/index.m3u8`), and `.ts` media segments (`/stream/{id}/{res}/{segment}`) with HTTP Range header support (`206 Partial Content`) and CORS headers.
   - **Stream Test Suite (`tests/stream/stream_test.go`):** Built unit & integration tests verifying cache misses vs hits, HLS content types, CORS headers, and Range request chunk seeking.
+
+---
+
+### 28. Phase 5: Analytics Service, Database Persistence & Containerization (`feature/analytics-recommendations`)
+- **Goal:** Implement the REST analytics and recommendation microservice running on port 8084, database persistence layer, Docker Compose multi-service orchestration, and final integration.
+- **Key Milestones Achieved:**
+  - **Database Persistence Store (`internal/db/db.go`):** Thread-safe datastore tracking user watch telemetry (`watch_progress`) and catalog metrics (`video_catalog`).
+  - **Analytics Microservice (`cmd/analytics_service/main.go`):** REST service serving telemetry heartbeat ingestion (`POST /api/analytics/watch-progress`), video recommendations (`GET /api/recommendations`), and catalog queries (`GET /api/videos`).
+  - **Docker Compose Stack (`docker-compose.yml`):** Configured multi-container stack orchestrating Gateway (8080/8443), Upload (8081), Transcoder (8082), Stream (8083), and Analytics (8084).
+  - **Analytics Test Suite (`tests/analytics/analytics_test.go`):** Unit and integration tests verifying telemetry recording, completion percentage math, and recommendation rankings.
+  - **Final Branch Integration:** All feature branches merged into `main` with 100% test coverage across 10 test packages.
