@@ -3,14 +3,12 @@ FROM golang:1.24-alpine AS builder
 
 WORKDIR /app
 
+ENV GOPROXY=https://proxy.golang.org,direct
+
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates
 
-# Cache Go modules
-COPY go.mod go.sum ./
-RUN go mod download
-
-# Copy source files
+# Copy source code and modules
 COPY . .
 
 # Build static compiled binaries for microservices
