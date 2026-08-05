@@ -21,7 +21,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["go", "run", "cmd/gateway/main.go"]
+    command: ["/app/bin/gateway"]
     ports:
       - "8080:8080"
       - "8443:8443/udp"
@@ -32,7 +32,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["go", "run", "cmd/upload_service/main.go"]
+    command: ["/app/bin/upload_service"]
     ports:
       - "8081:8081"
     volumes:
@@ -42,7 +42,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["go", "run", "cmd/transcoder_worker/main.go"]
+    command: ["/app/bin/transcoder_worker"]
     ports:
       - "8082:8082"
     volumes:
@@ -52,7 +52,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["go", "run", "cmd/stream_service/main.go"]
+    command: ["/app/bin/stream_service"]
     ports:
       - "8083:8083"
     volumes:
@@ -62,7 +62,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["go", "run", "cmd/analytics_service/main.go"]
+    command: ["/app/bin/analytics_service"]
     ports:
       - "8084:8084"
     environment:
