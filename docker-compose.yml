@@ -23,7 +23,7 @@ services:
       dockerfile: Dockerfile
     command: ["go", "run", "cmd/gateway/main.go"]
     ports:
-      - "8080:8080"
+      - "8000:8080"
       - "8443:8443/udp"
     volumes:
       - .:/app
