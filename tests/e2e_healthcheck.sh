@@ -30,22 +30,30 @@ check_endpoint() {
 
 # 1. API Gateway (Port 8000)
 check_endpoint "1. API Gateway Health" "http://localhost:8000/api/gateway/health" 200
+check_endpoint "   API Gateway Metrics" "http://localhost:8000/metrics" 200
 check_endpoint "   API Gateway Dashboard UI" "http://localhost:8000/" 200
 
 # 2. Upload Microservice (Port 8081)
 check_endpoint "2. Upload Service Health" "http://localhost:8081/health" 200
+check_endpoint "   Upload Service Metrics" "http://localhost:8081/metrics" 200
 
 # 3. Transcoder Worker (Port 8082)
 check_endpoint "3. Transcoder Worker Health" "http://localhost:8082/health" 200
+check_endpoint "   Transcoder Worker Metrics" "http://localhost:8082/metrics" 200
 
 # 4. HLS Stream Service (Port 8083)
 check_endpoint "4. Streaming Service Health" "http://localhost:8083/health" 200
+check_endpoint "   Streaming Service Metrics" "http://localhost:8083/metrics" 200
 
 # 5. Analytics Service (Port 8084)
 check_endpoint "5. Analytics Service Health" "http://localhost:8084/health" 200
+check_endpoint "   Analytics Service Metrics" "http://localhost:8084/metrics" 200
 check_endpoint "   Analytics Recommendations API" "http://localhost:8084/api/recommendations" 200
 check_endpoint "   Analytics Video Catalog API" "http://localhost:8084/api/videos" 200
 
+# 6. Prometheus Scraper Dashboard (Port 9090)
+check_endpoint "6. Prometheus Scraper UI" "http://localhost:9090/-/healthy" 200
+
 echo "====================================================="
-echo -e "${GREEN}🎉 All Microservice Endpoints Are Healthy & Operational!${NC}"
+echo -e "${GREEN}🎉 All Microservice & Prometheus Metrics Endpoints Are Operational!${NC}"
 echo "====================================================="

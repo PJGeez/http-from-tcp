@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
-	"httpfromtcp/internal/db"
 	"log"
 	"net/http"
+
+	"httpfromtcp/internal/db"
+	"httpfromtcp/internal/metrics"
 )
 
 const analyticsPort = ":8084"
@@ -25,7 +27,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 
 func watchProgressHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error": "Method_not_allowed"}`, http.StatusMethodNotAllowed)
+		http.Error(w, `{"error":"method_not_allowed"}`, http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -93,10 +95,11 @@ func main() {
 	mux.HandleFunc("/api/analytics/watch-progress", watchProgressHandler)
 	mux.HandleFunc("/api/recommendations", recommendationHandler)
 	mux.HandleFunc("/api/videos", recommendationHandler)
-	mux.HandleFunc("/api/health", healthHandler)
+	mux.HandleFunc("/metrics", metrics.DefaultStore.PrometheusHandler("analytics_service"))
+	mux.HandleFunc("/health", healthHandler)
 
-	handler := corsMiddleware(mux)
-	log.Printf("===============Starting Analytics & Recommendation Service on port %s===============\n", analyticsPort)
+	handler := metrics.Middleware("analytics_service", corsMiddleware(mux))
+	log.Printf("📊 Starting Analytics & Recommendation Service on port %s\n", analyticsPort)
 	if err := http.ListenAndServe(analyticsPort, handler); err != nil {
 		log.Fatalf("Server error: %v", err)
 	}

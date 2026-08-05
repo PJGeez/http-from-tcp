@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"httpfromtcp/internal/cert"
+	"httpfromtcp/internal/metrics"
 	"httpfromtcp/internal/ratelimit"
 
 	"github.com/quic-go/quic-go/http3"
@@ -60,7 +61,7 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// Microservice Proxy Targets (with env overrides for Docker/Podman container networks)
+	// Microservice Proxy Targets
 	uploadURL := getEnv("UPLOAD_SERVICE_URL", "http://localhost:8081")
 	streamURL := getEnv("STREAM_SERVICE_URL", "http://localhost:8083")
 	analyticsURL := getEnv("ANALYTICS_SERVICE_URL", "http://localhost:8084")
@@ -77,20 +78,21 @@ func main() {
 		http.ServeFile(w, r, filepath.Join("assets", "vim.mp4"))
 	})
 
-	// 3. Static Frontend (HLS Web Player & Microservices Unified UI)
+	// 3. Static Frontend (HLS Web Player Dashboard)
 	staticDir := filepath.Join("cmd", "gateway", "static")
 	fileServer := http.FileServer(http.Dir(staticDir))
 	mux.Handle("/", fileServer)
 
-	// 4. Gateway Health Check
+	// 4. Prometheus Metrics Exporter & Health Check
+	mux.HandleFunc("/metrics", metrics.DefaultStore.PrometheusHandler("gateway"))
 	mux.HandleFunc("/api/gateway/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `{"status":"ok","proto":"%s","http3_port":8443,"http_port":8080}`, r.Proto)
 	})
 
-	// Rate Limiting Middleware (20 req/s, capacity 40)
+	// Rate Limiting & Metrics Middleware
 	limiter := ratelimit.NewRateLimiter(20, 40)
-	handler := limiter.Middleware(altSvcMiddleware(mux))
+	handler := metrics.Middleware("gateway", limiter.Middleware(altSvcMiddleware(mux)))
 
 	// HTTP/3 (UDP 8443) Server
 	h3Server := &http3.Server{

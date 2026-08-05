@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: 'streampulse-gateway'
+    static_configs:
+      - targets: ['gateway:8080']
+
+  - job_name: 'streampulse-upload'
+    static_configs:
+      - targets: ['upload_service:8081']
+
+  - job_name: 'streampulse-transcoder'
+    static_configs:
+      - targets: ['transcoder_worker:8082']
+
+  - job_name: 'streampulse-stream'
+    static_configs:
+      - targets: ['stream_service:8083']
+
+  - job_name: 'streampulse-analytics'
+    static_configs:
+      - targets: ['analytics_service:8084']

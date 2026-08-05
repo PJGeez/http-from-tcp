@@ -5,13 +5,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"httpfromtcp/internal/pubsub"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"time"
+
+	"httpfromtcp/internal/metrics"
+	"httpfromtcp/internal/pubsub"
 )
 
 const (
@@ -50,7 +52,7 @@ func UploadHandler(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 
 	rawDir := filepath.Join("assets", "raw")
-	if err := os.Mkdir(rawDir, 0755); err != nil {
+	if err := os.MkdirAll(rawDir, 0755); err != nil {
 		http.Error(w, `{"error":"storage_error"}`, http.StatusInternalServerError)
 		return
 	}
@@ -70,7 +72,6 @@ func UploadHandler(w http.ResponseWriter, r *http.Request) {
 
 	defer outFile.Close()
 
-	//streaming copy from the HTTP request directly to the disk file
 	copiedBytes, err := io.Copy(outFile, file)
 	if err != nil {
 		os.Remove(outPath)
@@ -79,15 +80,17 @@ func UploadHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	event := pubsub.VideoUploadEvent{
-		ID:        videoID,
-		Filename:  header.Filename,
-		RawPath:   outPath,
-		SizeBytes: copiedBytes,
-		UploadedAt:  time.Now(),
-		Status:    "queued",
+		ID:         videoID,
+		Filename:   header.Filename,
+		RawPath:    outPath,
+		SizeBytes:  copiedBytes,
+		UploadedAt: time.Now(),
+		Status:     "queued",
 	}
 
-	pubsub.Default().Publish("video.uplaod.queued", event)
+	pubsub.Default().Publish("video.upload.queued", event)
+	metrics.DefaultStore.IncUploads()
+
 	log.Printf("=============== Ingested video asset: %s (%d bytes) -> %s ===============\n", videoID, copiedBytes, outPath)
 
 	w.Header().Set("Content-Type", "application/json")
@@ -98,9 +101,8 @@ func UploadHandler(w http.ResponseWriter, r *http.Request) {
 		"raw_path":   outPath,
 		"size_bytes": copiedBytes,
 		"status":     "queued",
-		"message":    "Video asset ingested sucessfully and queued for HLS transcoding",
+		"message":    "Video asset ingested successfully and queued for HLS transcoding",
 	})
-
 }
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
@@ -111,10 +113,14 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/videos/uplaod", UploadHandler)
+	mux.HandleFunc("/api/videos/upload", UploadHandler)
+	mux.HandleFunc("/metrics", metrics.DefaultStore.PrometheusHandler("upload_service"))
 	mux.HandleFunc("/health", healthHandler)
+
+	handler := metrics.Middleware("upload_service", mux)
+
 	log.Printf("📹 Starting Video Ingestion Service on port %s\n", uploadPort)
-	if err := http.ListenAndServe(uploadPort, mux); err != nil {
+	if err := http.ListenAndServe(uploadPort, handler); err != nil {
 		log.Fatalf("Server stopped: %v", err)
 	}
 }
