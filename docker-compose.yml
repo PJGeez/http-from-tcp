@@ -25,6 +25,14 @@ services:
     ports:
       - "8000:8080"
       - "8443:8443/udp"
+    environment:
+      UPLOAD_SERVICE_URL: "http://upload_service:8081"
+      STREAM_SERVICE_URL: "http://stream_service:8083"
+      ANALYTICS_SERVICE_URL: "http://analytics_service:8084"
+    depends_on:
+      - upload_service
+      - stream_service
+      - analytics_service
     volumes:
       - .:/app
 
