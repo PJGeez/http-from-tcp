@@ -1,7 +1,6 @@
 package main
 
 import (
-	//"crypto/tls"
 	"fmt"
 	"log"
 	"net/http"
@@ -73,13 +72,17 @@ func main() {
 	mux.HandleFunc("/api/recommendations", proxyHandler(analyticsURL))
 	mux.HandleFunc("/api/videos", proxyHandler(analyticsURL))
 
-	// 2. Default Sample Asset Route (vim.mp4)
-	mux.HandleFunc("/assets/vim.mp4", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, filepath.Join("assets", "vim.mp4"))
+	// 2. Default Sample Asset Routes
+	mux.HandleFunc("/assets/", func(w http.ResponseWriter, r *http.Request) {
+		relPath := filepath.Clean(r.URL.Path)
+		http.ServeFile(w, r, relPath[1:])
 	})
 
-	// 3. Static Frontend (HLS Web Player Dashboard)
-	staticDir := filepath.Join("cmd", "gateway", "static")
+	// 3. Serve Netflix-Style Frontend Application (frontend/)
+	staticDir := "frontend"
+	if _, err := os.Stat(staticDir); os.IsNotExist(err) {
+		staticDir = filepath.Join("cmd", "gateway", "static")
+	}
 	fileServer := http.FileServer(http.Dir(staticDir))
 	mux.Handle("/", fileServer)
 
