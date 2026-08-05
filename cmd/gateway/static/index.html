@@ -1,20 +1,20 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>StreamPulse - HTTP/3 HLS Streaming Platform</title>
+    <title>StreamPulse - Unified Video Streaming Platform</title>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
         :root {
-            --bg-color: #0f172a;
-            --card-bg: #1e293b;
+            --bg-color: #0b0f19;
+            --card-bg: #151c2c;
             --accent: #6366f1;
             --accent-hover: #4f46e5;
+            --success: #22c55e;
             --text-primary: #f8fafc;
             --text-secondary: #94a3b8;
-            --border: #334155;
+            --border: #2d3748;
         }
 
         body {
@@ -28,7 +28,7 @@
         }
 
         .container {
-            max-width: 1000px;
+            max-width: 1100px;
             width: 100%;
             display: flex;
             flex-direction: column;
@@ -60,168 +60,350 @@
             border: 1px solid var(--accent);
         }
 
-        .player-card {
+        .grid-layout {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 900px) {
+            .grid-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
             background: var(--card-bg);
             border-radius: 16px;
-            overflow: hidden;
+            padding: 20px;
             border: 1px solid var(--border);
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        .video-container {
+            position: relative;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
         }
 
         video {
             width: 100%;
             aspect-ratio: 16 / 9;
-            background: #000;
             display: block;
         }
 
-        .controls-info {
-            padding: 20px;
+        .controls-bar {
+            margin-top: 16px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: #182234;
         }
 
-        .status-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 16px;
-        }
-
-        .stat-card {
-            background: var(--card-bg);
-            padding: 16px;
-            border-radius: 12px;
-            border: 1px solid var(--border);
-        }
-
-        .stat-label {
-            font-size: 0.85rem;
-            color: var(--text-secondary);
-            margin-bottom: 4px;
-        }
-
-        .stat-value {
-            font-size: 1.1rem;
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 8px;
             font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
         }
 
-        select {
+        .btn:hover {
+            background: var(--accent-hover);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+        }
+
+        .btn-outline:hover {
+            background: #1e293b;
+        }
+
+        select, input[type="file"] {
             background: var(--bg-color);
             color: var(--text-primary);
             border: 1px solid var(--border);
             padding: 8px 12px;
             border-radius: 8px;
             outline: none;
-            cursor: pointer;
         }
 
-        select:focus {
-            border-color: var(--accent);
+        .upload-section {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .rec-item {
+            display: flex;
+            gap: 12px;
+            padding: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .rec-item:hover {
+            background: #1e293b;
+        }
+
+        .rec-thumb {
+            width: 80px;
+            height: 45px;
+            background: #334155;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+        }
+
+        .progress-bar {
+            height: 6px;
+            background: #334155;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--success);
+            width: 0%;
+            transition: width 0.3s;
         }
     </style>
 </head>
-
 <body>
 
-    <div class="container">
-        <header>
-            <h1>🎬 StreamPulse <span class="badge">HTTP/3 QUIC</span></h1>
-            <div id="protocol-status">Protocol: <strong id="proto-name">Checking...</strong></div>
-        </header>
+<div class="container">
+    <header>
+        <h1>🎬 StreamPulse <span class="badge">HTTP/3 Microservices</span></h1>
+        <div>Gateway: <strong id="gateway-status" style="color: var(--success);">Online (:8000)</strong></div>
+    </header>
 
-        <div class="player-card">
-            <video id="video" controls autoplay muted></video>
-            <div class="controls-info">
-                <div>
-                    <strong id="video-title">Sample Stream Demo</strong>
-                    <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 4px;" id="stream-status">
-                        Ready to
-                        stream</div>
+    <div class="grid-layout">
+        <!-- Main Video Player & Transcoder Status -->
+        <div style="display: flex; flex-direction: column; gap: 24px;">
+            <div class="card">
+                <div class="video-container">
+                    <video id="video" controls autoplay muted></video>
                 </div>
-                <div>
-                    <label for="quality-select" style="font-size: 0.85rem; color: var(--text-secondary); margin-right: 8px;
-  ">Quality:</label>
-                    <select id="quality-select">
-                        <option value="-1">Auto (Adaptive)</option>
-                    </select>
+                <div class="controls-bar">
+                    <div>
+                        <strong id="video-title">Select or Upload a Stream</strong>
+                        <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 4px;" id="stream-status">Waiting for video stream...</div>
+                    </div>
+                    <div>
+                        <label for="quality-select" style="font-size: 0.85rem; color: var(--text-secondary); margin-right: 6px;">Resolution:</label>
+                        <select id="quality-select">
+                            <option value="-1">Auto (Adaptive)</option>
+                        </select>
+                    </div>
                 </div>
+                <div style="margin-top: 12px; font-size: 0.85rem; color: var(--text-secondary);">
+                    Watch Completion: <span id="completion-text">0%</span>
+                    <div class="progress-bar"><div class="progress-fill" id="completion-bar"></div></div>
+                </div>
+            </div>
+
+            <!-- Ingestion & Quick Upload Section -->
+            <div class="card upload-section">
+                <h3 style="margin: 0 0 8px 0; font-size: 1.1rem;">📥 Video Ingestion Service</h3>
+                <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                    <button class="btn" id="quick-upload-btn">⚡ Quick Upload Default Video (vim.mp4)</button>
+                    <span style="color: var(--text-secondary);">or</span>
+                    <input type="file" id="file-input" accept="video/mp4">
+                    <button class="btn btn-outline" id="custom-upload-btn">Upload Custom MP4</button>
+                </div>
+                <div id="upload-status" style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 6px;"></div>
             </div>
         </div>
 
-        <div class="status-grid">
-            <div class="stat-card">
-                <div class="stat-label">Connection Protocol</div>
-                <div class="stat-value" id="stat-proto">UDP (HTTP/3)</div>
+        <!-- Sidebar: Video Recommendations & Microservices Status -->
+        <div style="display: flex; flex-direction: column; gap: 24px;">
+            <div class="card">
+                <h3 style="margin: 0 0 12px 0; font-size: 1.1rem;">💡 Top Recommendations</h3>
+                <div id="recommendations-list" style="display: flex; flex-direction: column; gap: 8px;">
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Loading recommendations...</div>
+                </div>
             </div>
-            <div class="stat-card">
-                <div class="stat-label">Current Resolution</div>
-                <div class="stat-value" id="stat-res">Auto</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">Rate Limiter Status</div>
-                <div class="stat-value" style="color: #4ade80;">Active (Token Bucket)</div>
+
+            <div class="card">
+                <h3 style="margin: 0 0 12px 0; font-size: 1.1rem;">🌐 Unified Gateway Status</h3>
+                <div style="font-size: 0.85rem; display: flex; flex-direction: column; gap: 6px;">
+                    <div>• Upload Service: <span style="color: var(--success);">Proxy /api/videos/upload</span></div>
+                    <div>• Stream Service: <span style="color: var(--success);">Proxy /stream/*</span></div>
+                    <div>• Analytics Service: <span style="color: var(--success);">Proxy /api/analytics/*</span></div>
+                    <div>• Transport: <span style="color: #818cf8;">HTTP/3 QUIC (UDP 8443)</span></div>
+                </div>
             </div>
         </div>
     </div>
+</div>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const video = document.getElementById('video');
-            const qualitySelect = document.getElementById('quality-select');
-            const protoName = document.getElementById('proto-name');
-            const statProto = document.getElementById('stat-proto');
-            const statRes = document.getElementById('stat-res');
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const video = document.getElementById('video');
+        const qualitySelect = document.getElementById('quality-select');
+        const videoTitle = document.getElementById('video-title');
+        const streamStatus = document.getElementById('stream-status');
+        const quickUploadBtn = document.getElementById('quick-upload-btn');
+        const customUploadBtn = document.getElementById('custom-upload-btn');
+        const fileInput = document.getElementById('file-input');
+        const uploadStatus = document.getElementById('upload-status');
+        const recommendationsList = document.getElementById('recommendations-list');
+        const completionText = document.getElementById('completion-text');
+        const completionBar = document.getElementById('completion-bar');
 
-            // Check Gateway Health Endpoint & Connection Protocol
-            fetch('/api/gateway/health')
+        let currentHls = null;
+        let activeVideoID = null;
+
+        // Load Recommendations from Analytics Service (Unified Gateway Proxy)
+        function loadRecommendations() {
+            fetch('/api/recommendations')
                 .then(res => res.json())
                 .then(data => {
-                    protoName.textContent = data.proto || 'HTTPS';
-                    statProto.textContent = data.proto || 'HTTP/1.1';
+                    if (!data.recommendations || data.recommendations.length === 0) return;
+                    recommendationsList.innerHTML = '';
+                    data.recommendations.forEach(item => {
+                        const div = document.createElement('div');
+                        div.className = 'rec-item';
+                        div.innerHTML = `
+                            <div class="rec-thumb">▶</div>
+                            <div>
+                                <div style="font-weight: 600; font-size: 0.9rem;">${item.title}</div>
+                                <div style="font-size: 0.8rem; color: var(--text-secondary);">${item.views} views • Score: ${item.score}</div>
+                            </div>
+                        `;
+                        div.addEventListener('click', () => loadStream(item.video_id, item.title));
+                        recommendationsList.appendChild(div);
+                    });
                 })
-                .catch(() => {
-                    protoName.textContent = 'HTTP/3 Ready';
-                });
+                .catch(() => {});
+        }
 
-            // Initialize HLS Player
-            const streamUrl = '/video'; // Default video route fallback
+        // Play HLS Stream through Unified Gateway (/stream/{videoID}/master.m3u8)
+        function loadStream(videoID, title) {
+            activeVideoID = videoID;
+            videoTitle.textContent = title || `Stream ${videoID}`;
+            streamStatus.textContent = `Streaming /stream/${videoID}/master.m3u8`;
+
+            const masterUrl = `/stream/${videoID}/master.m3u8`;
+
+            if (currentHls) {
+                currentHls.destroy();
+            }
 
             if (Hls.isSupported()) {
-                const hls = new Hls();
-                hls.loadSource(streamUrl);
-                hls.attachMedia(video);
+                currentHls = new Hls();
+                currentHls.loadSource(masterUrl);
+                currentHls.attachMedia(video);
 
-                hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
+                currentHls.on(Hls.Events.MANIFEST_PARSED, (e, data) => {
                     qualitySelect.innerHTML = '<option value="-1">Auto (Adaptive)</option>';
-                    data.levels.forEach((level, index) => {
+                    data.levels.forEach((lvl, idx) => {
                         const opt = document.createElement('option');
-                        opt.value = index;
-                        opt.textContent = `${level.height}p (${Math.round(level.bitrate / 1000)} kbps)`;
+                        opt.value = idx;
+                        opt.textContent = `${lvl.height}p (${Math.round(lvl.bitrate / 1000)} kbps)`;
                         qualitySelect.appendChild(opt);
                     });
                 });
 
-                hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
-                    const level = hls.levels[data.level];
-                    if (level) {
-                        statRes.textContent = `${level.height}p`;
-                    }
-                });
-
-                qualitySelect.addEventListener('change', (e) => {
-                    hls.currentLevel = parseInt(e.target.value, 10);
-                });
-
-            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                video.src = streamUrl;
+                qualitySelect.onchange = (e) => {
+                    currentHls.currentLevel = parseInt(e.target.value, 10);
+                };
             } else {
-                video.src = streamUrl;
+                video.src = masterUrl;
             }
+        }
+
+        // Upload Video Stream Helper
+        function uploadFile(formData) {
+            uploadStatus.textContent = '⏳ Ingesting video stream to Upload Service...';
+            fetch('/api/videos/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.video_id) {
+                    uploadStatus.style.color = 'var(--success)';
+                    uploadStatus.textContent = `✅ Uploaded ${data.filename}! Transcoder worker building HLS streams...`;
+                    
+                    // Poll for transcoded HLS master playlist
+                    setTimeout(() => {
+                        loadStream(data.video_id, data.filename);
+                        loadRecommendations();
+                    }, 3000);
+                } else {
+                    uploadStatus.style.color = '#ef4444';
+                    uploadStatus.textContent = `❌ Upload failed: ${data.message || 'Error'}`;
+                }
+            })
+            .catch(err => {
+                uploadStatus.style.color = '#ef4444';
+                uploadStatus.textContent = `❌ Network Error: ${err.message}`;
+            });
+        }
+
+        // ⚡ Quick Upload Default Video (assets/vim.mp4)
+        quickUploadBtn.addEventListener('click', () => {
+            uploadStatus.textContent = '⏳ Fetching default asset assets/vim.mp4...';
+            fetch('/assets/vim.mp4')
+                .then(res => res.blob())
+                .then(blob => {
+                    const formData = new FormData();
+                    formData.append('file', blob, 'vim.mp4');
+                    uploadFile(formData);
+                })
+                .catch(() => {
+                    uploadStatus.textContent = '❌ Failed to load assets/vim.mp4';
+                });
         });
-    </script>
+
+        // Custom File Upload
+        customUploadBtn.addEventListener('click', () => {
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert('Please select an MP4 video file first');
+                return;
+            }
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            uploadFile(formData);
+        });
+
+        // Telemetry Heartbeat - Send Watch Progress every 5s
+        setInterval(() => {
+            if (!activeVideoID || video.paused || !video.duration) return;
+            const pct = (video.currentTime / video.duration) * 100;
+            completionText.textContent = `${Math.round(pct)}%`;
+            completionBar.style.width = `${pct}%`;
+
+            fetch('/api/analytics/watch-progress', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    video_id: activeVideoID,
+                    user_id: 'user_browser_demo',
+                    watch_time_seconds: video.currentTime,
+                    duration_seconds: video.duration
+                })
+            }).catch(() => {});
+        }, 5000);
+
+        loadRecommendations();
+    });
+</script>
 
 </body>
-
 </html>

@@ -1,17 +1,21 @@
 package main
 
 import (
+	//"crypto/tls"
 	"fmt"
-	"httpfromtcp/internal/cert"
-	"httpfromtcp/internal/ratelimit"
 	"log"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
-	"github.com/quic-go/quic-go/http3"
 
+	"httpfromtcp/internal/cert"
+	"httpfromtcp/internal/ratelimit"
+
+	"github.com/quic-go/quic-go/http3"
 )
 
 const (
@@ -19,13 +23,30 @@ const (
 	h3Port  = ":8443"
 )
 
+func getEnv(key, defaultVal string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return defaultVal
+}
+
+func proxyHandler(targetURL string) http.HandlerFunc {
+	target, err := url.Parse(targetURL)
+	if err != nil {
+		log.Fatalf("Invalid proxy target URL %s: %v", targetURL, err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Host = target.Host
+		proxy.ServeHTTP(w, r)
+	}
+}
+
 func altSvcMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Alt-Svc", `h3=":8443"; ma=86400`)
-			next.ServeHTTP(w, r)
-		},
-	)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Alt-Svc", `h3=":8443"; ma=86400`)
+		next.ServeHTTP(w, r)
+	})
 }
 
 func main() {
@@ -34,65 +55,71 @@ func main() {
 
 	tlsConfig, err := cert.GenerateSelfSignedCert(certPath, keyPath)
 	if err != nil {
-		log.Fatalf("Failed to generate or load TLS certificates: %v", err)
+		log.Fatalf("Failed to generate TLS certs: %v", err)
 	}
 
-	//setting up the http request router
 	mux := http.NewServeMux()
 
-	//some dashboard bro i dont know that much frontend its generated
+	// Microservice Proxy Targets (with env overrides for Docker/Podman container networks)
+	uploadURL := getEnv("UPLOAD_SERVICE_URL", "http://localhost:8081")
+	streamURL := getEnv("STREAM_SERVICE_URL", "http://localhost:8083")
+	analyticsURL := getEnv("ANALYTICS_SERVICE_URL", "http://localhost:8084")
+
+	// 1. Reverse Proxies (Unified on Port 8000 / 8080)
+	mux.HandleFunc("/api/videos/upload", proxyHandler(uploadURL))
+	mux.HandleFunc("/stream/", proxyHandler(streamURL))
+	mux.HandleFunc("/api/analytics/", proxyHandler(analyticsURL))
+	mux.HandleFunc("/api/recommendations", proxyHandler(analyticsURL))
+	mux.HandleFunc("/api/videos", proxyHandler(analyticsURL))
+
+	// 2. Default Sample Asset Route (vim.mp4)
+	mux.HandleFunc("/assets/vim.mp4", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, filepath.Join("assets", "vim.mp4"))
+	})
+
+	// 3. Static Frontend (HLS Web Player & Microservices Unified UI)
 	staticDir := filepath.Join("cmd", "gateway", "static")
 	fileServer := http.FileServer(http.Dir(staticDir))
 	mux.Handle("/", fileServer)
 
-	//health and telemetry status route
+	// 4. Gateway Health Check
 	mux.HandleFunc("/api/gateway/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"status":"ok","proto":"%s","http3_port":8443,"https_port":8080}`, r.Proto)
+		fmt.Fprintf(w, `{"status":"ok","proto":"%s","http3_port":8443,"http_port":8080}`, r.Proto)
 	})
 
-	//ratelimiter middleware (10 requests at the capacity of 20)
-	limiter := ratelimit.NewRateLimiter(10, 20)
+	// Rate Limiting Middleware (20 req/s, capacity 40)
+	limiter := ratelimit.NewRateLimiter(20, 40)
 	handler := limiter.Middleware(altSvcMiddleware(mux))
 
-	//initialize http3/QUIC(UDP) server
+	// HTTP/3 (UDP 8443) Server
 	h3Server := &http3.Server{
 		Addr:      h3Port,
 		Handler:   handler,
 		TLSConfig: tlsConfig,
 	}
 
-	//initialize https/TCP server
+	// HTTP (TCP 8080 -> mapped to 8000) Server
 	tcpServer := &http.Server{
-		Addr:      tcpPort,
-		Handler:   handler,
-		TLSConfig: tlsConfig,
+		Addr:    tcpPort,
+		Handler: handler,
 	}
 
-	//http3 server in the backgroiund go routine
 	go func() {
-		log.Printf("Starting HTTP/3 (QUIC) API Gateway on UDP %s\n", h3Port)
-		if err := h3Server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Printf("HTTP/3 server error: %v\n", err)
-		}
+		log.Printf("🚀 Starting HTTP/3 (QUIC) API Gateway on UDP %s\n", h3Port)
+		_ = h3Server.ListenAndServe()
 	}()
 
-	//http server in the backgground go routine
 	go func() {
-		log.Printf("Starting HTTPS Fallback Gateway on TCP https://localhost%s\n", tcpPort)
-		//if err := tcpServer.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
-		if err := tcpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Printf("HTTPS server error: %v\n", err)
-		}
+		log.Printf("🌐 Starting Unified HTTP API Gateway on TCP http://localhost%s (Mapped to 8000)\n", tcpPort)
+		_ = tcpServer.ListenAndServe()
 	}()
 
-	//gracefull shutdown
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 	<-sigChan
 
-	log.Println("Shutting down API Gateway servers...")
+	log.Println("Shutting down API Gateway...")
 	_ = tcpServer.Close()
 	_ = h3Server.Close()
-	log.Println("API Gateway stopped cleanly.")
 }
