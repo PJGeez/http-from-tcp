@@ -1,0 +1,103 @@
+package main
+
+import (
+	"encoding/json"
+	"httpfromtcp/internal/db"
+	"log"
+	"net/http"
+)
+
+const analyticsPort = ":8084"
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func watchProgressHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error": "Method_not_allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
+	var payload struct {
+		VideoID      string  `json:"video_id"`
+		UserID       string  `json:"user_id"`
+		WatchTimeSec float64 `json:"watch_time_seconds"`
+		DurationSec  float64 `json:"duration_seconds"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_json"}`))
+		return
+	}
+
+	if payload.VideoID == "" || payload.UserID == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"missing_fields","message":"video_id and user_id are required"}`))
+		return
+	}
+
+	record := db.WatchRecord{
+		VideoID:      payload.VideoID,
+		UserID:       payload.UserID,
+		WatchTimeSec: payload.WatchTimeSec,
+		DurationSec:  payload.DurationSec,
+	}
+
+	db.Default().SaveProgress(record)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":  "recorded",
+		"message": "Watch progress telemetry saved successfully",
+	})
+}
+
+func recommendationHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, `{"error":"method_not_allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
+	items := db.Default().GetRecommendations()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"count":           len(items),
+		"recommendations": items,
+	})
+}
+
+func healthHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`{"service":"analytics_service","status":"ok","port":8084}`))
+}
+
+func main() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/analytics/watch-progress", watchProgressHandler)
+	mux.HandleFunc("/api/recommendations", recommendationHandler)
+	mux.HandleFunc("/api/videos", recommendationHandler)
+	mux.HandleFunc("/api/health", healthHandler)
+
+	handler := corsMiddleware(mux)
+	log.Printf("===============Starting Analytics & Recommendation Service on port %s===============\n", analyticsPort)
+	if err := http.ListenAndServe(analyticsPort, handler); err != nil {
+		log.Fatalf("Server error: %v", err)
+	}
+}
