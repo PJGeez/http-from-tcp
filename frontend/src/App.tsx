@@ -23,6 +23,10 @@ export function App() {
   const [playingVideo, setPlayingVideo] = useState<{ id: string; title: string } | null>(null);
   const [isUploadOpen, setIsUploadOpen] = useState<boolean>(false);
 
+  const resetPipeline = () => {
+    setSteps(initialSteps.map(s => ({ ...s, status: 'idle', timestamp: undefined })));
+  };
+
   const updateStep = (id: string, status: 'idle' | 'active' | 'success' | 'error', detail: string) => {
     setSteps((prev) =>
       prev.map((step) => (step.id === id ? { ...step, status, detail, timestamp: new Date().toLocaleTimeString() } : step))
@@ -52,11 +56,19 @@ export function App() {
 
   const handlePlayStream = (id: string, title: string) => {
     setPlayingVideo({ id, title });
+
+    // Mark playback and telemetry steps active
     updateStep('stream', 'active', `Streaming /stream/${id}/master.m3u8`);
     updateStep('analytics', 'active', `Telemetry Heartbeat Listening for ${id}`);
+
+    setTimeout(() => {
+      updateStep('stream', 'success', `Serving /stream/${id}/master.m3u8 (Cache HIT/MISS)`);
+      updateStep('analytics', 'success', `Recording watch telemetry for ${id}`);
+    }, 1500);
   };
 
   const handleQuickUpload = async () => {
+    resetPipeline();
     setIsUploadOpen(true);
     updateStep('upload', 'active', 'Fetching assets/vim.mp4...');
 
@@ -79,7 +91,7 @@ export function App() {
       updateStep('success', 'success', `Video ${res.video_id} ready to stream`);
 
       setIsUploadOpen(false);
-      loadVideos();
+      await loadVideos();
       handlePlayStream(res.video_id, res.filename);
     } catch (e: any) {
       updateStep('upload', 'error', e.message);
@@ -89,7 +101,10 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#141414] text-white">
       <Header
-        onOpenUpload={() => setIsUploadOpen(true)}
+        onOpenUpload={() => {
+          resetPipeline();
+          setIsUploadOpen(true);
+        }}
         onQuickUpload={handleQuickUpload}
       />
 
