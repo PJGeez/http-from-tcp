@@ -23,6 +23,22 @@ export const UploadModal: React.FC<Props> = ({
 
   if (!isOpen) return null;
 
+  const pollForTranscodingReadiness = async (videoId: string): Promise<boolean> => {
+    const maxRetries = 60; // 60 attempts * 1s = 60s max
+    for (let i = 0; i < maxRetries; i++) {
+      try {
+        const res = await fetch(`/stream/${videoId}/master.m3u8`, { method: 'HEAD' });
+        if (res.status === 200) {
+          return true;
+        }
+      } catch (e) {
+        // ignore
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return false;
+  };
+
   const processFile = async (file: File) => {
     setIsUploading(true);
     setStatus(`Ingesting ${file.name} to Upload Service...`);
@@ -45,9 +61,13 @@ export const UploadModal: React.FC<Props> = ({
 
       // Step 3: FFmpeg Transcoding
       onStepUpdate('transcode', 'active', `FFmpeg building 1080p, 720p, 480p playlists & poster thumbnail`);
-      setStatus('FFmpeg multi-bitrate HLS transcoding in progress...');
+      setStatus('FFmpeg multi-bitrate HLS transcoding in progress... (takes ~15-30s)');
 
-      await new Promise((r) => setTimeout(r, 2000));
+      const ready = await pollForTranscodingReadiness(res.video_id);
+      if (!ready) {
+        throw new Error('Transcoding timed out on backend. Try playing later.');
+      }
+
       onStepUpdate('transcode', 'success', `Extracted thumbnail & generated .ts media segments`);
       setProgress(100);
 

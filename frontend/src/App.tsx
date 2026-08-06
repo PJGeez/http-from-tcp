@@ -33,6 +33,22 @@ export function App() {
     );
   };
 
+  const pollForTranscodingReadiness = async (videoId: string): Promise<boolean> => {
+    const maxRetries = 60; // 60 attempts * 1s = 60s max
+    for (let i = 0; i < maxRetries; i++) {
+      try {
+        const res = await fetch(`/stream/${videoId}/master.m3u8`, { method: 'HEAD' });
+        if (res.status === 200) {
+          return true;
+        }
+      } catch (e) {
+        // ignore
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return false;
+  };
+
   const loadVideos = async () => {
     const list = await API.getRecommendations();
     if (list.length === 0) {
@@ -84,9 +100,13 @@ export function App() {
 
       await new Promise((r) => setTimeout(r, 600));
       updateStep('pubsub', 'success', `Worker picked up job ${res.video_id}`);
-      updateStep('transcode', 'active', `FFmpeg transcoding 1080p, 720p, 480p HLS segments`);
+      updateStep('transcode', 'active', `FFmpeg transcoding HLS playlists (takes ~15-30s)`);
 
-      await new Promise((r) => setTimeout(r, 2000));
+      const ready = await pollForTranscodingReadiness(res.video_id);
+      if (!ready) {
+        throw new Error('Transcoding timed out on backend. Try playing later.');
+      }
+
       updateStep('transcode', 'success', `Generated master.m3u8 & poster thumbnail`);
       updateStep('success', 'success', `Video ${res.video_id} ready to stream`);
 
