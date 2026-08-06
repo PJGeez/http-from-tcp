@@ -14,7 +14,17 @@ func NewStorage(baseDir string) *Storage {
 }
 
 func Default() *Storage {
-	return NewStorage("assets")
+	baseDir := os.Getenv("ASSETS_DIR")
+	if baseDir == "" {
+		baseDir = "assets"
+		if _, err := os.Stat(baseDir); os.IsNotExist(err) {
+			parentAssets := filepath.Join("..", "assets")
+			if _, err := os.Stat(parentAssets); err == nil {
+				baseDir = parentAssets
+			}
+		}
+	}
+	return NewStorage(baseDir)
 }
 
 func (s *Storage) RawDir() string {
@@ -43,6 +53,6 @@ func (s *Storage) ThumbnailPath(videoID string) string {
 	return filepath.Join(s.ThumbnailDir(), videoID+".jpg")
 }
 
-func (s *Storage)MasterPlaylistPath(videoID string) string {
+func (s *Storage) MasterPlaylistPath(videoID string) string {
 	return filepath.Join(s.HLSDir(videoID), "master.m3u8")
 }

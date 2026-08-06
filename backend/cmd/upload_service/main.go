@@ -14,6 +14,7 @@ import (
 
 	"httpfromtcp/internal/metrics"
 	"httpfromtcp/internal/pubsub"
+	"httpfromtcp/internal/storage"
 )
 
 const (
@@ -51,19 +52,14 @@ func UploadHandler(w http.ResponseWriter, r *http.Request) {
 
 	defer file.Close()
 
-	rawDir := filepath.Join("assets", "raw")
-	if err := os.MkdirAll(rawDir, 0755); err != nil {
-		http.Error(w, `{"error":"storage_error"}`, http.StatusInternalServerError)
-		return
-	}
-
+	store := storage.Default()
 	videoID := fmt.Sprintf("vid_%s", generateID())
 	ext := filepath.Ext(header.Filename)
 	if ext == "" {
 		ext = ".mp4"
 	}
 
-	outPath := filepath.Join(rawDir, fmt.Sprintf("%s%s", videoID, ext))
+	outPath := store.RawFilePath(videoID, ext)
 	outFile, err := os.Create(outPath)
 	if err != nil {
 		http.Error(w, `{"error":"file_create_failed"}`, http.StatusInternalServerError)
