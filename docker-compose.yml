@@ -54,6 +54,8 @@ services:
     command: ["go", "run", "cmd/upload_service/main.go"]
     ports:
       - "8081:8081"
+    environment:
+      TRANSCODER_WORKER_URL: "http://transcoder_worker:8082/api/transcode"
     volumes:
       - ./backend:/app
       - ./assets:/app/assets

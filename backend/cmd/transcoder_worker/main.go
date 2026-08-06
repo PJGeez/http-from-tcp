@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -50,11 +51,35 @@ func processJob(event pubsub.VideoUploadEvent) error {
 	return nil
 }
 
+func transcodeHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"method_not_allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
+	var event pubsub.VideoUploadEvent
+	if err := json.NewDecoder(r.Body).Decode(&event); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_json"}`))
+		return
+	}
+
+	go func() {
+		_ = processJob(event)
+	}()
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	_, _ = w.Write([]byte(`{"status":"transcoding_started"}`))
+}
+
 func main() {
 	// Subscribe worker to video.upload.queued topic
 	pubsub.Default().Subscribe("video.upload.queued", processJob)
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/transcode", transcodeHandler)
 	mux.HandleFunc("/metrics", metrics.DefaultStore.PrometheusHandler("transcoder_worker"))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
