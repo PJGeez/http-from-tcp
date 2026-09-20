@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -8,15 +9,17 @@ import (
 	"os/signal"
 	"syscall"
 
+	"httpfromtcp/internal/eventbus"
 	"httpfromtcp/internal/ffmpeg"
 	"httpfromtcp/internal/metrics"
-	"httpfromtcp/internal/pubsub"
 	"httpfromtcp/internal/storage"
 )
 
 const workerPort = ":8082"
 
-func processJob(event pubsub.VideoUploadEvent) error {
+var bus *eventbus.Bus
+
+func processJob(ctx context.Context, event eventbus.VideoUploadEvent) error {
 	log.Printf("=================[ Starting transcoding job for Video ID: %s (%s) ]=================\n", event.ID, event.RawPath)
 	store := storage.Default()
 	engine := ffmpeg.NewTranscoder()
@@ -39,7 +42,7 @@ func processJob(event pubsub.VideoUploadEvent) error {
 	metrics.DefaultStore.IncTranscode(true)
 
 	// Emit success event
-	successEvent := pubsub.VideoUploadEvent{
+	successEvent := eventbus.VideoUploadEvent{
 		ID:         event.ID,
 		Filename:   event.Filename,
 		RawPath:    event.RawPath,
@@ -47,8 +50,7 @@ func processJob(event pubsub.VideoUploadEvent) error {
 		UploadedAt: event.UploadedAt,
 		Status:     "transcoded",
 	}
-	pubsub.Default().Publish("video.transcoded.success", successEvent)
-	return nil
+	return bus.Publish(ctx, eventbus.TranscodedSubject, successEvent)
 }
 
 func transcodeHandler(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +59,7 @@ func transcodeHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var event pubsub.VideoUploadEvent
+	var event eventbus.VideoUploadEvent
 	if err := json.NewDecoder(r.Body).Decode(&event); err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -66,7 +68,7 @@ func transcodeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	go func() {
-		_ = processJob(event)
+		_ = processJob(context.Background(), event)
 	}()
 
 	w.Header().Set("Content-Type", "application/json")
@@ -75,8 +77,21 @@ func transcodeHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	// Subscribe worker to video.upload.queued topic
-	pubsub.Default().Subscribe("video.upload.queued", processJob)
+	var err error
+	bus, err = eventbus.Connect(os.Getenv("NATS_URL"))
+	if err != nil {
+		if os.Getenv("NATS_URL") == "" {
+			bus, err = eventbus.Connect("nats://localhost:4222")
+		}
+		if err != nil {
+			log.Fatalf("Failed to connect durable event bus: %v", err)
+		}
+	}
+	defer bus.Close()
+
+	if _, err := bus.SubscribeUploadJobs("transcoder-worker", processJob); err != nil {
+		log.Fatalf("Failed to subscribe to upload jobs: %v", err)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/transcode", transcodeHandler)

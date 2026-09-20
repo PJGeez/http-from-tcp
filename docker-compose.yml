@@ -1,4 +1,19 @@
 services:
+  nats:
+    image: nats:2.11-alpine
+    container_name: streampulse-nats
+    command: ["-js", "-sd", "/data"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    volumes:
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   postgres:
     image: postgres:15-alpine
     container_name: videodb
@@ -55,7 +70,10 @@ services:
     ports:
       - "8081:8081"
     environment:
-      TRANSCODER_WORKER_URL: "http://transcoder_worker:8082/api/transcode"
+      NATS_URL: "nats://nats:4222"
+    depends_on:
+      nats:
+        condition: service_healthy
     volumes:
       - ./backend:/app
       - ./assets:/app/assets
@@ -67,6 +85,11 @@ services:
     command: ["go", "run", "cmd/transcoder_worker/main.go"]
     ports:
       - "8082:8082"
+    environment:
+      NATS_URL: "nats://nats:4222"
+    depends_on:
+      nats:
+        condition: service_healthy
     volumes:
       - ./backend:/app
       - ./assets:/app/assets
@@ -103,3 +126,4 @@ services:
 
 volumes:
   pgdata:
+  natsdata:

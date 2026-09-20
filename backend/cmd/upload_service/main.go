@@ -1,7 +1,7 @@
 package main
 
 import (
-	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"httpfromtcp/internal/eventbus"
 	"httpfromtcp/internal/metrics"
-	"httpfromtcp/internal/pubsub"
 	"httpfromtcp/internal/storage"
 )
 
@@ -36,19 +36,7 @@ func generateID() string {
 	return hex.EncodeToString(b)
 }
 
-func notifyTranscoderWorker(event pubsub.VideoUploadEvent) {
-	workerURL := getEnv("TRANSCODER_WORKER_URL", "http://localhost:8082/api/transcode")
-	data, err := json.Marshal(event)
-	if err != nil {
-		return
-	}
-	go func() {
-		resp, err := http.Post(workerURL, "application/json", bytes.NewReader(data))
-		if err == nil {
-			_ = resp.Body.Close()
-		}
-	}()
-}
+var bus *eventbus.Bus
 
 func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -93,7 +81,7 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	event := pubsub.VideoUploadEvent{
+	event := eventbus.VideoUploadEvent{
 		ID:         videoID,
 		Filename:   header.Filename,
 		RawPath:    outPath,
@@ -102,8 +90,14 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 		Status:     "queued",
 	}
 
-	pubsub.Default().Publish("video.upload.queued", event)
-	notifyTranscoderWorker(event)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if err := bus.Publish(ctx, eventbus.UploadQueuedSubject, event); err != nil {
+		_ = os.Remove(outPath)
+		log.Printf("could not queue upload %s: %v", videoID, err)
+		http.Error(w, `{"error":"job_queue_unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
 	metrics.DefaultStore.IncUploads()
 
 	log.Printf("=============== Ingested video asset: %s (%d bytes) -> %s ===============\n", videoID, copiedBytes, outPath)
@@ -127,6 +121,13 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	var err error
+	bus, err = eventbus.Connect(getEnv("NATS_URL", "nats://localhost:4222"))
+	if err != nil {
+		log.Fatalf("Failed to connect durable event bus: %v", err)
+	}
+	defer bus.Close()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/videos/upload", uploadHandler)
 	mux.HandleFunc("/metrics", metrics.DefaultStore.PrometheusHandler("upload_service"))
