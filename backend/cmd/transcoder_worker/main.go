@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"httpfromtcp/internal/db"
 	"httpfromtcp/internal/eventbus"
 	"httpfromtcp/internal/ffmpeg"
 	"httpfromtcp/internal/metrics"
@@ -18,23 +20,28 @@ import (
 const workerPort = ":8082"
 
 var bus *eventbus.Bus
+var store *db.PostgresStore
 
 func processJob(ctx context.Context, event eventbus.VideoUploadEvent) error {
+	if err := store.MarkJobProcessing(ctx, event.ID); err != nil {
+		return err
+	}
 	log.Printf("=================[ Starting transcoding job for Video ID: %s (%s) ]=================\n", event.ID, event.RawPath)
-	store := storage.Default()
+	mediaStore := storage.Default()
 	engine := ffmpeg.NewTranscoder()
 
-	thumbPath := store.ThumbnailPath(event.ID)
+	thumbPath := mediaStore.ThumbnailPath(event.ID)
 	if err := engine.ExtractThumbnail(event.RawPath, thumbPath); err != nil {
 		log.Printf("=================[ Thumbnail warning for %s: %v ]=================\n", event.ID, err)
 	} else {
 		log.Printf("=================[ Extracted poster thumbnail to: %s ]=================\n", thumbPath)
 	}
 
-	hlsDir := store.HLSDir(event.ID)
+	hlsDir := mediaStore.HLSDir(event.ID)
 	if err := engine.TranscodeHLS(event.RawPath, hlsDir); err != nil {
 		log.Printf("=================[ Transcoding failed for %s: %v ]=================\n", event.ID, err)
 		metrics.DefaultStore.IncTranscode(false)
+		_ = store.MarkJobFailed(context.Background(), event.ID, err.Error())
 		return err
 	}
 
@@ -50,7 +57,10 @@ func processJob(ctx context.Context, event eventbus.VideoUploadEvent) error {
 		UploadedAt: event.UploadedAt,
 		Status:     "transcoded",
 	}
-	return bus.Publish(ctx, eventbus.TranscodedSubject, successEvent)
+	if err := bus.Publish(ctx, eventbus.TranscodedSubject, successEvent); err != nil {
+		return err
+	}
+	return store.MarkJobReady(ctx, event.ID)
 }
 
 func transcodeHandler(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +88,14 @@ func transcodeHandler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	var err error
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err = db.NewPostgresStore(ctx, db.DatabaseURLFromEnv())
+	if err != nil {
+		log.Fatalf("Failed to initialize PostgreSQL job store: %v", err)
+	}
+	defer store.Close()
+
 	bus, err = eventbus.Connect(os.Getenv("NATS_URL"))
 	if err != nil {
 		if os.Getenv("NATS_URL") == "" {

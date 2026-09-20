@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"httpfromtcp/internal/db"
 	"httpfromtcp/internal/eventbus"
 	"httpfromtcp/internal/metrics"
 	"httpfromtcp/internal/storage"
@@ -37,6 +38,7 @@ func generateID() string {
 }
 
 var bus *eventbus.Bus
+var store *db.PostgresStore
 
 func uploadHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -58,14 +60,14 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 
 	defer file.Close()
 
-	store := storage.Default()
+	mediaStore := storage.Default()
 	videoID := fmt.Sprintf("vid_%s", generateID())
 	ext := filepath.Ext(header.Filename)
 	if ext == "" {
 		ext = ".mp4"
 	}
 
-	outPath := store.RawFilePath(videoID, ext)
+	outPath := mediaStore.RawFilePath(videoID, ext)
 	outFile, err := os.Create(outPath)
 	if err != nil {
 		http.Error(w, `{"error":"file_create_failed"}`, http.StatusInternalServerError)
@@ -92,8 +94,16 @@ func uploadHandler(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	if err := bus.Publish(ctx, eventbus.UploadQueuedSubject, event); err != nil {
+	if err := store.CreateVideoJob(ctx, db.VideoJob{
+		VideoID: videoID, Filename: header.Filename, RawPath: outPath, SizeBytes: copiedBytes,
+	}); err != nil {
 		_ = os.Remove(outPath)
+		log.Printf("could not persist upload %s: %v", videoID, err)
+		http.Error(w, `{"error":"persistence_unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+	if err := bus.Publish(ctx, eventbus.UploadQueuedSubject, event); err != nil {
+		_ = store.MarkJobFailed(context.Background(), videoID, "could not publish transcoding job")
 		log.Printf("could not queue upload %s: %v", videoID, err)
 		http.Error(w, `{"error":"job_queue_unavailable"}`, http.StatusServiceUnavailable)
 		return
@@ -122,6 +132,14 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	var err error
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err = db.NewPostgresStore(ctx, db.DatabaseURLFromEnv())
+	if err != nil {
+		log.Fatalf("Failed to initialize PostgreSQL job store: %v", err)
+	}
+	defer store.Close()
+
 	bus, err = eventbus.Connect(getEnv("NATS_URL", "nats://localhost:4222"))
 	if err != nil {
 		log.Fatalf("Failed to connect durable event bus: %v", err)

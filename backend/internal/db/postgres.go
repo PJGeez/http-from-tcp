@@ -17,6 +17,18 @@ type PostgresStore struct {
 	pool *pgxpool.Pool
 }
 
+type VideoJob struct {
+	VideoID      string     `json:"video_id"`
+	Filename     string     `json:"filename"`
+	RawPath      string     `json:"raw_path"`
+	SizeBytes    int64      `json:"size_bytes"`
+	Status       string     `json:"status"`
+	ErrorMessage string     `json:"error_message,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	StartedAt    *time.Time `json:"started_at,omitempty"`
+	CompletedAt  *time.Time `json:"completed_at,omitempty"`
+}
+
 func DatabaseURLFromEnv() string {
 	if value := os.Getenv("DATABASE_URL"); value != "" {
 		return value
@@ -83,6 +95,18 @@ CREATE TABLE IF NOT EXISTS watch_progress (
   last_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, video_id)
 );
+CREATE TABLE IF NOT EXISTS video_jobs (
+  video_id TEXT PRIMARY KEY REFERENCES videos(video_id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  raw_path TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL CHECK (size_bytes >= 0),
+  status TEXT NOT NULL CHECK (status IN ('queued', 'processing', 'ready', 'failed')),
+  error_message TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  started_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS video_jobs_status_idx ON video_jobs (status, created_at);
 CREATE INDEX IF NOT EXISTS videos_recommendation_idx ON videos (score DESC, views DESC);
 INSERT INTO videos (video_id, title, views, score, thumbnail)
 VALUES ('sample_demo', 'HTTP/3 HLS streaming Demo', 950, 8.7, '/assets/thumbnails/sample_thumbnail.jpg')
@@ -92,6 +116,81 @@ ON CONFLICT (video_id) DO NOTHING;
 		return fmt.Errorf("migrate analytics schema: %w", err)
 	}
 	return nil
+}
+
+func (s *PostgresStore) CreateVideoJob(ctx context.Context, job VideoJob) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin create job transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	_, err = tx.Exec(ctx, `
+INSERT INTO videos (video_id, title, thumbnail)
+VALUES ($1, $2, $3)
+ON CONFLICT (video_id) DO NOTHING`, job.VideoID, job.Filename, "/assets/thumbnails/"+job.VideoID+".jpg")
+	if err != nil {
+		return fmt.Errorf("create video metadata: %w", err)
+	}
+	_, err = tx.Exec(ctx, `
+INSERT INTO video_jobs (video_id, filename, raw_path, size_bytes, status)
+VALUES ($1, $2, $3, $4, 'queued')`, job.VideoID, job.Filename, job.RawPath, job.SizeBytes)
+	if err != nil {
+		return fmt.Errorf("create video job: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit video job: %w", err)
+	}
+	return nil
+}
+
+func (s *PostgresStore) MarkJobProcessing(ctx context.Context, videoID string) error {
+	command, err := s.pool.Exec(ctx, `
+UPDATE video_jobs
+SET status = 'processing', started_at = COALESCE(started_at, now()), error_message = NULL
+WHERE video_id = $1 AND status IN ('queued', 'processing')`, videoID)
+	if err != nil {
+		return fmt.Errorf("mark job processing: %w", err)
+	}
+	if command.RowsAffected() == 0 {
+		return fmt.Errorf("mark job processing: job %q is not queued", videoID)
+	}
+	return nil
+}
+
+func (s *PostgresStore) MarkJobReady(ctx context.Context, videoID string) error {
+	command, err := s.pool.Exec(ctx, `
+UPDATE video_jobs SET status = 'ready', completed_at = now(), error_message = NULL WHERE video_id = $1`, videoID)
+	if err != nil {
+		return fmt.Errorf("mark job ready: %w", err)
+	}
+	if command.RowsAffected() == 0 {
+		return fmt.Errorf("mark job ready: job %q not found", videoID)
+	}
+	return nil
+}
+
+func (s *PostgresStore) MarkJobFailed(ctx context.Context, videoID, message string) error {
+	_, err := s.pool.Exec(ctx, `
+UPDATE video_jobs SET status = 'failed', completed_at = now(), error_message = $2 WHERE video_id = $1`, videoID, message)
+	if err != nil {
+		return fmt.Errorf("mark job failed: %w", err)
+	}
+	return nil
+}
+
+func (s *PostgresStore) GetVideoJob(ctx context.Context, videoID string) (VideoJob, error) {
+	var job VideoJob
+	err := s.pool.QueryRow(ctx, `
+SELECT video_id, filename, raw_path, size_bytes, status, COALESCE(error_message, ''), created_at, started_at, completed_at
+FROM video_jobs WHERE video_id = $1`, videoID).Scan(
+		&job.VideoID, &job.Filename, &job.RawPath, &job.SizeBytes, &job.Status, &job.ErrorMessage,
+		&job.CreatedAt, &job.StartedAt, &job.CompletedAt,
+	)
+	if err != nil {
+		return VideoJob{}, fmt.Errorf("get video job: %w", err)
+	}
+	return job, nil
 }
 
 func (s *PostgresStore) SaveProgress(ctx context.Context, rec WatchRecord) error {

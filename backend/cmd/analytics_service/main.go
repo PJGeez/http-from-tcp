@@ -99,6 +99,27 @@ func recommendationHandler(store *db.PostgresStore) http.HandlerFunc {
 	}
 }
 
+func videoStatusHandler(store *db.PostgresStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, `{"error":"method_not_allowed"}`, http.StatusMethodNotAllowed)
+			return
+		}
+		videoID := r.PathValue("id")
+		if videoID == "" {
+			http.Error(w, `{"error":"missing_video_id"}`, http.StatusBadRequest)
+			return
+		}
+		job, err := store.GetVideoJob(r.Context(), videoID)
+		if err != nil {
+			http.Error(w, `{"error":"video_not_found"}`, http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(job)
+	}
+}
+
 func healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -118,6 +139,7 @@ func main() {
 	mux.HandleFunc("/api/analytics/watch-progress", watchProgressHandler(store))
 	mux.HandleFunc("/api/recommendations", recommendationHandler(store))
 	mux.HandleFunc("/api/videos", recommendationHandler(store))
+	mux.HandleFunc("GET /api/videos/{id}/status", videoStatusHandler(store))
 	mux.HandleFunc("/metrics", metrics.DefaultStore.PrometheusHandler("analytics_service"))
 	mux.HandleFunc("/health", healthHandler)
 

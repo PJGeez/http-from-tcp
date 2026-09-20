@@ -71,6 +71,7 @@ func main() {
 	mux.HandleFunc("/api/analytics/", proxyHandler(analyticsURL))
 	mux.HandleFunc("/api/recommendations", proxyHandler(analyticsURL))
 	mux.HandleFunc("/api/videos", proxyHandler(analyticsURL))
+	mux.HandleFunc("/api/videos/", proxyHandler(analyticsURL))
 
 	// 2. Default Sample Asset Routes
 	mux.HandleFunc("/assets/", func(w http.ResponseWriter, r *http.Request) {
