@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 
 	"httpfromtcp/internal/db"
 	"httpfromtcp/internal/metrics"
@@ -25,63 +27,76 @@ func corsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func watchProgressHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method_not_allowed"}`, http.StatusMethodNotAllowed)
-		return
-	}
+func watchProgressHandler(store *db.PostgresStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, `{"error":"method_not_allowed"}`, http.StatusMethodNotAllowed)
+			return
+		}
 
-	var payload struct {
-		VideoID      string  `json:"video_id"`
-		UserID       string  `json:"user_id"`
-		WatchTimeSec float64 `json:"watch_time_seconds"`
-		DurationSec  float64 `json:"duration_seconds"`
-	}
+		var payload struct {
+			VideoID      string  `json:"video_id"`
+			UserID       string  `json:"user_id"`
+			WatchTimeSec float64 `json:"watch_time_seconds"`
+			DurationSec  float64 `json:"duration_seconds"`
+		}
 
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid_json"}`))
+			return
+		}
+
+		if payload.VideoID == "" || payload.UserID == "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"missing_fields","message":"video_id and user_id are required"}`))
+			return
+		}
+
+		record := db.WatchRecord{
+			VideoID:      payload.VideoID,
+			UserID:       payload.UserID,
+			WatchTimeSec: payload.WatchTimeSec,
+			DurationSec:  payload.DurationSec,
+		}
+
+		if err := store.SaveProgress(r.Context(), record); err != nil {
+			log.Printf("save watch progress: %v", err)
+			http.Error(w, `{"error":"persistence_unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"error":"invalid_json"}`))
-		return
+		w.WriteHeader(http.StatusOK)
+
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "recorded",
+			"message": "Watch progress telemetry saved successfully",
+		})
 	}
-
-	if payload.VideoID == "" || payload.UserID == "" {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"error":"missing_fields","message":"video_id and user_id are required"}`))
-		return
-	}
-
-	record := db.WatchRecord{
-		VideoID:      payload.VideoID,
-		UserID:       payload.UserID,
-		WatchTimeSec: payload.WatchTimeSec,
-		DurationSec:  payload.DurationSec,
-	}
-
-	db.Default().SaveProgress(record)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":  "recorded",
-		"message": "Watch progress telemetry saved successfully",
-	})
 }
 
-func recommendationHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method_not_allowed"}`, http.StatusMethodNotAllowed)
-		return
-	}
+func recommendationHandler(store *db.PostgresStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, `{"error":"method_not_allowed"}`, http.StatusMethodNotAllowed)
+			return
+		}
 
-	items := db.Default().GetRecommendations()
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"count":           len(items),
-		"recommendations": items,
-	})
+		items, err := store.GetRecommendations(r.Context())
+		if err != nil {
+			log.Printf("get recommendations: %v", err)
+			http.Error(w, `{"error":"persistence_unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"count":           len(items),
+			"recommendations": items,
+		})
+	}
 }
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
@@ -91,10 +106,18 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	store, err := db.NewPostgresStore(ctx, db.DatabaseURLFromEnv())
+	if err != nil {
+		log.Fatalf("Failed to initialize PostgreSQL analytics store: %v", err)
+	}
+	defer store.Close()
+
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/analytics/watch-progress", watchProgressHandler)
-	mux.HandleFunc("/api/recommendations", recommendationHandler)
-	mux.HandleFunc("/api/videos", recommendationHandler)
+	mux.HandleFunc("/api/analytics/watch-progress", watchProgressHandler(store))
+	mux.HandleFunc("/api/recommendations", recommendationHandler(store))
+	mux.HandleFunc("/api/videos", recommendationHandler(store))
 	mux.HandleFunc("/metrics", metrics.DefaultStore.PrometheusHandler("analytics_service"))
 	mux.HandleFunc("/health", healthHandler)
 
