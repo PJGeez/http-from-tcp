@@ -48,16 +48,21 @@ func watchProgressHandler(store *db.PostgresStore) http.HandlerFunc {
 			return
 		}
 
-		if payload.VideoID == "" || payload.UserID == "" {
+		if payload.VideoID == "" {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error":"missing_fields","message":"video_id and user_id are required"}`))
+			_, _ = w.Write([]byte(`{"error":"missing_fields","message":"video_id is required"}`))
+			return
+		}
+		userID := r.Header.Get("X-Authenticated-User-ID")
+		if userID == "" {
+			http.Error(w, `{"error":"gateway_identity_required"}`, http.StatusUnauthorized)
 			return
 		}
 
 		record := db.WatchRecord{
 			VideoID:      payload.VideoID,
-			UserID:       payload.UserID,
+			UserID:       userID,
 			WatchTimeSec: payload.WatchTimeSec,
 			DurationSec:  payload.DurationSec,
 		}

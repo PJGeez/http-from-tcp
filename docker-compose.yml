@@ -50,6 +50,7 @@ services:
       - "8000:8080"
       - "8443:8443/udp"
     environment:
+      AUTH_JWT_SECRET: "local-development-secret-change-me-12345"
       UPLOAD_SERVICE_URL: "http://upload_service:8081"
       STREAM_SERVICE_URL: "http://stream_service:8083"
       ANALYTICS_SERVICE_URL: "http://analytics_service:8084"

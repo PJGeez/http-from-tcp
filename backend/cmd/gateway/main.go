@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"httpfromtcp/internal/auth"
 	"httpfromtcp/internal/cert"
 	"httpfromtcp/internal/metrics"
 	"httpfromtcp/internal/ratelimit"
@@ -50,6 +51,10 @@ func altSvcMiddleware(next http.Handler) http.Handler {
 }
 
 func main() {
+	authenticator, err := auth.NewValidator(os.Getenv("AUTH_JWT_SECRET"))
+	if err != nil {
+		log.Fatalf("Authentication configuration error: %v", err)
+	}
 	certPath := filepath.Join("config", "certs", "server.crt")
 	keyPath := filepath.Join("config", "certs", "server.key")
 
@@ -66,12 +71,12 @@ func main() {
 	analyticsURL := getEnv("ANALYTICS_SERVICE_URL", "http://localhost:8084")
 
 	// 1. Reverse Proxies (Unified on Port 8000 / 8080)
-	mux.HandleFunc("/api/videos/upload", proxyHandler(uploadURL))
-	mux.HandleFunc("/stream/", proxyHandler(streamURL))
-	mux.HandleFunc("/api/analytics/", proxyHandler(analyticsURL))
-	mux.HandleFunc("/api/recommendations", proxyHandler(analyticsURL))
-	mux.HandleFunc("/api/videos", proxyHandler(analyticsURL))
-	mux.HandleFunc("/api/videos/", proxyHandler(analyticsURL))
+	mux.Handle("/api/videos/upload", authenticator.RequireRoles("admin", "creator")(proxyHandler(uploadURL)))
+	mux.Handle("/stream/", authenticator.RequireRoles("admin", "creator", "viewer")(proxyHandler(streamURL)))
+	mux.Handle("/api/analytics/", authenticator.RequireRoles("admin", "creator", "viewer")(proxyHandler(analyticsURL)))
+	mux.Handle("/api/recommendations", authenticator.RequireRoles("admin", "creator", "viewer")(proxyHandler(analyticsURL)))
+	mux.Handle("/api/videos", authenticator.RequireRoles("admin", "creator", "viewer")(proxyHandler(analyticsURL)))
+	mux.Handle("/api/videos/", authenticator.RequireRoles("admin", "creator", "viewer")(proxyHandler(analyticsURL)))
 
 	// 2. Default Sample Asset Routes
 	mux.HandleFunc("/assets/", func(w http.ResponseWriter, r *http.Request) {
