@@ -15,6 +15,18 @@ export interface UploadResponse {
   message: string;
 }
 
+export interface VideoJobStatus {
+  video_id: string;
+  filename: string;
+  raw_path: string;
+  size_bytes: number;
+  status: 'queued' | 'processing' | 'ready' | 'failed';
+  error_message?: string;
+  created_at: string;
+  started_at?: string;
+  completed_at?: string;
+}
+
 export interface PipelineStep {
   id: string;
   stepNumber: number;

@@ -106,7 +106,7 @@ export const VideoPlayerModal: React.FC<Props> = ({ videoId, title, onClose }) =
         <div className="px-6 py-4 bg-[#181818] flex items-center justify-between border-t border-[#2b2b2b]">
           <div className="flex items-center gap-2 text-xs font-semibold text-indigo-400">
             <ShieldCheck className="w-4 h-4" />
-            HTTP/3 QUIC (UDP :8443) Transport Active
+            Adaptive HLS via API Gateway · HTTP/3 available on UDP :8443
           </div>
 
           <div className="flex items-center gap-2">

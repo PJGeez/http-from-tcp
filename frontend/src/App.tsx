@@ -33,20 +33,20 @@ export function App() {
     );
   };
 
-  const pollForTranscodingReadiness = async (videoId: string): Promise<boolean> => {
-    const maxRetries = 60; // 60 attempts * 1s = 60s max
+  const pollForTranscodingReadiness = async (videoId: string): Promise<void> => {
+    const maxRetries = 120;
     for (let i = 0; i < maxRetries; i++) {
-      try {
-        const res = await fetch(`/stream/${videoId}/master.m3u8`, { method: 'HEAD' });
-        if (res.status === 200) {
-          return true;
-        }
-      } catch (e) {
-        // ignore
+      const job = await API.getVideoJobStatus(videoId);
+      if (job.status === 'ready') return;
+      if (job.status === 'failed') {
+        throw new Error(job.error_message || 'Transcoding failed on the worker.');
+      }
+      if (job.status === 'processing') {
+        updateStep('transcode', 'active', 'Worker is transcoding 1080p, 720p, and 480p HLS variants');
       }
       await new Promise((r) => setTimeout(r, 1000));
     }
-    return false;
+    throw new Error('Transcoding is still running. Check the job status and try again shortly.');
   };
 
   const loadVideos = async () => {
@@ -98,14 +98,10 @@ export function App() {
       updateStep('upload', 'success', `Ingested to assets/raw/${res.video_id}.mp4`);
       updateStep('pubsub', 'active', `Dispatched event: video.upload.queued`);
 
-      await new Promise((r) => setTimeout(r, 600));
-      updateStep('pubsub', 'success', `Worker picked up job ${res.video_id}`);
-      updateStep('transcode', 'active', `FFmpeg transcoding HLS playlists (takes ~15-30s)`);
+      updateStep('pubsub', 'success', `Durably queued in JetStream: ${res.video_id}`);
+      updateStep('transcode', 'active', `Waiting for the transcoder worker to claim the job`);
 
-      const ready = await pollForTranscodingReadiness(res.video_id);
-      if (!ready) {
-        throw new Error('Transcoding timed out on backend. Try playing later.');
-      }
+      await pollForTranscodingReadiness(res.video_id);
 
       updateStep('transcode', 'success', `Generated master.m3u8 & poster thumbnail`);
       updateStep('success', 'success', `Video ${res.video_id} ready to stream`);
@@ -145,7 +141,7 @@ export function App() {
           </h1>
 
           <p className="text-base text-gray-300 mb-6 leading-relaxed drop-shadow">
-            Experience ultra-low latency, adaptive HLS multi-bitrate streaming powered by GoFr event-driven microservices, QUIC UDP transport, and automated FFmpeg transcoding.
+            Adaptive HLS streaming powered by Go microservices, durable JetStream jobs, PostgreSQL state, QUIC-capable transport, and automated FFmpeg transcoding.
           </p>
 
           <div className="flex items-center gap-4">

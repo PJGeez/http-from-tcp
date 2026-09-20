@@ -1,4 +1,4 @@
-import { UploadResponse, VideoMetadata } from '../types';
+import { UploadResponse, VideoJobStatus, VideoMetadata } from '../types';
 
 export const API = {
   // 1. Upload Video Stream
@@ -30,6 +30,14 @@ export const API = {
       console.warn('Failed to fetch recommendations:', e);
       return [];
     }
+  },
+
+  async getVideoJobStatus(videoId: string): Promise<VideoJobStatus> {
+    const response = await fetch(`/api/videos/${encodeURIComponent(videoId)}/status`);
+    if (!response.ok) {
+      throw new Error('Unable to read transcoding status');
+    }
+    return response.json();
   },
 
   // 3. Send Watch Progress Heartbeat

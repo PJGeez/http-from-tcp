@@ -23,20 +23,20 @@ export const UploadModal: React.FC<Props> = ({
 
   if (!isOpen) return null;
 
-  const pollForTranscodingReadiness = async (videoId: string): Promise<boolean> => {
-    const maxRetries = 60; // 60 attempts * 1s = 60s max
+  const pollForTranscodingReadiness = async (videoId: string): Promise<void> => {
+    const maxRetries = 120;
     for (let i = 0; i < maxRetries; i++) {
-      try {
-        const res = await fetch(`/stream/${videoId}/master.m3u8`, { method: 'HEAD' });
-        if (res.status === 200) {
-          return true;
-        }
-      } catch (e) {
-        // ignore
+      const job = await API.getVideoJobStatus(videoId);
+      if (job.status === 'ready') return;
+      if (job.status === 'failed') {
+        throw new Error(job.error_message || 'Transcoding failed on the worker.');
+      }
+      if (job.status === 'processing') {
+        setStatus('Transcoder worker is generating HLS variants...');
       }
       await new Promise((r) => setTimeout(r, 1000));
     }
-    return false;
+    throw new Error('Transcoding is still running. Check the job status and try again shortly.');
   };
 
   const processFile = async (file: File) => {
@@ -55,18 +55,14 @@ export const UploadModal: React.FC<Props> = ({
 
       // Step 2: PubSub Event
       onStepUpdate('pubsub', 'active', `Topic: video.upload.queued | Event ID: ${res.video_id}`);
-      await new Promise((r) => setTimeout(r, 600));
-      onStepUpdate('pubsub', 'success', `Dispatched job to Transcoder Worker`);
+      onStepUpdate('pubsub', 'success', `Durably queued in JetStream: ${res.video_id}`);
       setProgress(75);
 
       // Step 3: FFmpeg Transcoding
       onStepUpdate('transcode', 'active', `FFmpeg building 1080p, 720p, 480p playlists & poster thumbnail`);
       setStatus('FFmpeg multi-bitrate HLS transcoding in progress... (takes ~15-30s)');
 
-      const ready = await pollForTranscodingReadiness(res.video_id);
-      if (!ready) {
-        throw new Error('Transcoding timed out on backend. Try playing later.');
-      }
+      await pollForTranscodingReadiness(res.video_id);
 
       onStepUpdate('transcode', 'success', `Extracted thumbnail & generated .ts media segments`);
       setProgress(100);
